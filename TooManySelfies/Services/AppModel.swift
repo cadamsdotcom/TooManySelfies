@@ -1,0 +1,725 @@
+import Observation
+import Photos
+import SwiftUI
+import UIKit
+
+@MainActor
+@Observable
+final class AppModel {
+    // MARK: Observed state
+
+    var authStatus: PHAuthorizationStatus
+    var path: [Route] = []
+    private(set) var state: AppState
+    private(set) var groups: [PhotoGroup] = []      // newest first
+    private(set) var scan = ScanStatus()
+    private(set) var isScanning = false
+    private(set) var scanJustCompleted = false
+    private(set) var indexReady = false
+    private(set) var lastDeletion: DeletionResult?
+
+    // Summaries for Home
+    private(set) var reviewGroupCount = 0
+    private(set) var skippedGroupCount = 0
+    private(set) var reclaimableBytes: Int64 = 0
+    private(set) var largeCount = 0
+    private(set) var largeBytes: Int64 = 0
+    private(set) var cartBytes: Int64 = 0
+    private(set) var cartEstimatedCount = 0
+    private(set) var cartSharedCount = 0
+    private(set) var largeHasEstimates = false
+
+    // iCloud downloads
+    private(set) var iCloudOnlyCount = 0
+    private(set) var download: DownloadStatus?
+
+    static let largeThreshold: Int64 = 50 * 1024 * 1024
+
+    // MARK: Unobserved storage
+
+    @ObservationIgnored private(set) var index = LibraryIndex.empty
+    @ObservationIgnored private var records: [String: PhotoRecord]
+    @ObservationIgnored private var sizes: [String: Int64]
+    @ObservationIgnored private var scanTask: Task<Void, Never>?
+    @ObservationIgnored private var scanGeneration = 0
+    @ObservationIgnored private var downloadTask: Task<Void, Never>?
+    @ObservationIgnored private var dirty: Set<Persistence.File> = []
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
+
+    init() {
+        authStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        state = Persistence.load(AppState.self, file: .state) ?? AppState()
+        records = Persistence.load([String: PhotoRecord].self, file: .records) ?? [:]
+        sizes = Persistence.load([String: Int64].self, file: .sizes) ?? [:]
+    }
+
+    var isAuthorized: Bool { authStatus == .authorized || authStatus == .limited }
+
+    // MARK: - Lifecycle
+
+    func requestAccess() async {
+        authStatus = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
+        if isAuthorized { startScan() }
+    }
+
+    func scenePhaseChanged(_ phase: ScenePhase) {
+        switch phase {
+        case .active:
+            authStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+            if isAuthorized { startScan() }
+        case .background:
+            stopScan()
+            stopICloudDownload()
+            saveNow(synchronously: true)
+        default:
+            break
+        }
+    }
+
+    // MARK: - Lookups
+
+    func asset(_ id: String) -> PHAsset? { index.assets[id] }
+    func info(_ id: String) -> AssetInfo? { index.info[id] }
+    func record(_ id: String) -> PhotoRecord? { records[id] }
+    /// Bytes used by an asset (measured, or estimated when Photos reports none).
+    func size(_ id: String) -> Int64 { abs(sizes[id] ?? 0) }
+    func isSizeEstimated(_ id: String) -> Bool { (sizes[id] ?? 0) < 0 }
+    func group(id: String) -> PhotoGroup? { groups.first { $0.id == id } }
+
+    func isBlurry(_ id: String, in group: PhotoGroup) -> Bool {
+        guard let r = records[id], group.maxSharpness > 0, group.memberIDs.count > 1 else { return false }
+        return r.sharpness / group.maxSharpness < 0.35
+    }
+
+    var cartCount: Int { state.cart.count }
+    func isInCart(_ id: String) -> Bool { state.cart.contains { $0.assetID == id } }
+
+    // MARK: - Scanning
+
+    func startScan() {
+        guard isAuthorized, scanTask == nil, !state.scanPaused else { return }
+        scanGeneration += 1
+        let generation = scanGeneration
+        isScanning = true
+        updateIdleTimer()
+        scanTask = Task { [weak self] in
+            await self?.runScan()
+            guard let self, self.scanGeneration == generation else { return }
+            self.scanTask = nil
+            self.isScanning = false
+            self.updateIdleTimer()
+        }
+    }
+
+    func stopScan() {
+        scanTask?.cancel()
+        scanTask = nil
+        scanGeneration += 1
+        isScanning = false
+        updateIdleTimer()
+    }
+
+    func togglePause() {
+        updateState { $0.scanPaused.toggle() }
+        if state.scanPaused { stopScan() } else { startScan() }
+    }
+
+    func rescanEverything() {
+        stopScan()
+        stopICloudDownload()
+        records = [:]
+        markDirty(.records)
+        regroup()
+        startScan()
+    }
+
+    func clearAllData() {
+        stopScan()
+        stopICloudDownload()
+        records = [:]
+        sizes = [:]
+        state = AppState()
+        Persistence.deleteAll()
+        regroup()
+        startScan()
+    }
+
+    func setKeepAwake(_ on: Bool) {
+        updateState { $0.keepAwake = on }
+        updateIdleTimer()
+    }
+
+    func setSimilarity(percent: Double) {
+        updateState { $0.similarityPercent = percent }
+        regroup()
+    }
+
+    func setTimeWindow(_ seconds: Double) {
+        updateState { $0.timeWindow = seconds }
+        regroup()
+    }
+
+    private func updateIdleTimer() {
+        UIApplication.shared.isIdleTimerDisabled = state.keepAwake && (isScanning || download != nil)
+    }
+
+    private func runScan() async {
+        // 1. Index the library (fast: metadata only).
+        if !indexReady { scan = ScanStatus(phase: .indexing) }
+        let newIndex = await Task.detached(priority: .userInitiated) { LibraryIndex.build() }.value
+        if Task.isCancelled { return }
+        index = newIndex
+        indexReady = true
+        pruneMissing()
+        regroup()
+
+        // 2. Measure file sizes (fast-ish, cached).
+        let missing = index.infos.filter { sizes[$0.id] == nil }.map(\.id)
+        if !missing.isEmpty {
+            scan = ScanStatus(phase: .measuring, done: 0, total: missing.count)
+            for chunk in missing.chunked(into: 300) {
+                let assets = chunk.compactMap { index.assets[$0] }
+                let measured = await Task.detached(priority: .utility) {
+                    assets.map { ($0.localIdentifier, ImageLoader.measuredOrEstimatedSize(of: $0)) }
+                }.value
+                if Task.isCancelled { return }
+                for (id, size) in measured { sizes[id] = size }
+                markDirty(.sizes)
+                scan.done += chunk.count
+            }
+            refreshSummaries()
+        }
+
+        // 3. Analyze bursts, newest first.
+        let totalPhotos = index.bursts.reduce(0) { $0 + $1.count }
+        let pending: [[String]] = Array(index.bursts.filter { !isAnalyzed($0) }.reversed())
+        let pendingPhotos = pending.reduce(0) { $0 + $1.count }
+        guard pendingPhotos > 0 else {
+            scan = ScanStatus(phase: .complete, done: totalPhotos, total: totalPhotos)
+            return
+        }
+
+        scan = ScanStatus(phase: .analyzing, done: totalPhotos - pendingPhotos, total: totalPhotos)
+        let start = Date()
+        var processed = 0
+        var lastRegroup = Date()
+        var i = 0
+        while i < pending.count {
+            var batch: [[String]] = []
+            var batchCount = 0
+            while i < pending.count, batch.isEmpty || batchCount < 24 {
+                batch.append(pending[i])
+                batchCount += pending[i].count
+                i += 1
+            }
+
+            let flat = batch.flatMap { $0 }
+            let results = await PhotoAnalyzer.analyzeMany(flat.map { index.assets[$0] }, allowNetwork: false)
+            if Task.isCancelled { return }
+
+            var offset = 0
+            for burst in batch {
+                storeBurst(burst, Array(results[offset..<(offset + burst.count)]))
+                offset += burst.count
+            }
+            markDirty(.records)
+
+            processed += batchCount
+            scan.done += batchCount
+            let elapsed = Date().timeIntervalSince(start)
+            if processed >= 40 {
+                scan.eta = elapsed / Double(processed) * Double(max(0, scan.total - scan.done))
+            }
+            if Date().timeIntervalSince(lastRegroup) > 2 {
+                regroup()
+                lastRegroup = Date()
+            }
+        }
+
+        regroup()
+        updateState { $0.lastFullScan = Date() }
+        scan = ScanStatus(phase: .complete, done: totalPhotos, total: totalPhotos)
+        scanJustCompleted = true
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            self?.scanJustCompleted = false
+        }
+    }
+
+    private func isAnalyzed(_ burst: [String]) -> Bool {
+        for (i, id) in burst.enumerated() {
+            guard let r = records[id] else { return false }
+            if r.previousID != (i == 0 ? nil : burst[i - 1]) { return false }
+            if r.revision != PhotoAnalyzer.featurePrintRevision { return false }
+            if let info = index.info[id], info.modified != r.modified { return false }
+        }
+        return true
+    }
+
+    /// How many earlier photos in a burst each photo is compared with.
+    static let neighborCount = 10
+
+    private func storeBurst(_ burst: [String], _ outcomes: [AnalysisOutcome]) {
+        let prints = outcomes.map { $0.analysis?.featurePrint }
+        for (i, id) in burst.enumerated() {
+            let outcome = outcomes[i]
+            let a = outcome.analysis
+            var neighbors: [Float] = []
+            for k in 0..<min(Self.neighborCount, i) {
+                let j = i - 1 - k
+                if let mine = prints[i], let theirs = prints[j] {
+                    neighbors.append(PhotoAnalyzer.distance(mine, theirs))
+                } else {
+                    neighbors.append(99)
+                }
+            }
+            var needsICloud = false
+            if case .needsICloud = outcome { needsICloud = true }
+            records[id] = PhotoRecord(
+                previousID: i == 0 ? nil : burst[i - 1],
+                neighbors: neighbors,
+                faceQuality: a?.faceQuality,
+                eyesClosed: a?.eyesClosed ?? false,
+                sharpness: a?.sharpness ?? 0,
+                aesthetics: a?.aesthetics,
+                isUtility: a?.isUtility ?? false,
+                needsICloud: needsICloud,
+                failed: a == nil && !needsICloud,
+                modified: index.info[id]?.modified ?? 0,
+                revision: PhotoAnalyzer.featurePrintRevision
+            )
+        }
+    }
+
+    private func pruneMissing() {
+        let known = index.info
+        if records.keys.contains(where: { known[$0] == nil }) {
+            records = records.filter { known[$0.key] != nil }
+            markDirty(.records)
+        }
+        if sizes.keys.contains(where: { known[$0] == nil }) {
+            sizes = sizes.filter { known[$0.key] != nil }
+            markDirty(.sizes)
+        }
+        if state.cart.contains(where: { known[$0.assetID] == nil }) || state.keptLarge.contains(where: { known[$0] == nil }) {
+            updateState { s in
+                s.cart.removeAll { known[$0.assetID] == nil }
+                s.keptLarge = s.keptLarge.filter { known[$0] != nil }
+            }
+        }
+    }
+
+    // MARK: - Grouping
+
+    /// "70% alike" → feature-print distance 0.30. For reference: ~0.2 is a
+    /// near-duplicate, 0.5+ is a different scene.
+    static func threshold(forPercent percent: Double) -> Float {
+        Float(1 - percent / 100)
+    }
+
+    /// Groups = photos that look alike AND were taken close together, merged
+    /// transitively (union-find), so alternating angles (A, B, A, B) stay together.
+    /// Burst-mode shots (same `burstIdentifier`) always group.
+    func regroup() {
+        let threshold = Self.threshold(forPercent: state.similarityPercent)
+        let window = state.timeWindow
+        var result: [PhotoGroup] = []
+        for burst in index.bursts where isAnalyzed(burst) {
+            let n = burst.count
+            var parent = Array(0..<n)
+            func find(_ x: Int) -> Int {
+                var root = x
+                while parent[root] != root { root = parent[root] }
+                var node = x
+                while parent[node] != root {
+                    let next = parent[node]
+                    parent[node] = root
+                    node = next
+                }
+                return root
+            }
+            func union(_ a: Int, _ b: Int) {
+                let ra = find(a), rb = find(b)
+                if ra != rb { parent[max(ra, rb)] = min(ra, rb) }
+            }
+
+            let infos = burst.map { index.info[$0] }
+            for i in 1..<n {
+                guard let record = records[burst[i]], let date = infos[i]?.date else { continue }
+                for (k, distance) in record.neighbors.enumerated() {
+                    let j = i - 1 - k
+                    guard j >= 0, let other = infos[j]?.date else { break }
+                    if date.timeIntervalSince(other) > window { break }
+                    if distance <= threshold { union(i, j) }
+                }
+                if let burstID = infos[i]?.burstIdentifier {
+                    for j in 0..<i where infos[j]?.burstIdentifier == burstID { union(i, j) }
+                }
+            }
+
+            var components: [Int: [String]] = [:]
+            for i in 0..<n { components[find(i), default: []].append(burst[i]) }
+            for root in components.keys.sorted() {
+                if let ids = components[root], ids.count > 1 { result.append(makeGroup(ids)) }
+            }
+        }
+        result.sort { $0.date > $1.date }
+        groups = result
+        iCloudOnlyCount = records.values.reduce(0) { $0 + ($1.needsICloud ? 1 : 0) }
+        refreshSummaries()
+    }
+
+    private func makeGroup(_ ids: [String]) -> PhotoGroup {
+        let maxSharp = ids.compactMap { records[$0]?.sharpness }.max() ?? 0
+        let best = ids.max { score($0, maxSharp) < score($1, maxSharp) } ?? ids[0]
+        let decisionID = ids.lazy.compactMap { self.state.assetDecision[$0] }.first
+        let status = decisionID.flatMap { state.decisions[$0]?.status } ?? .toReview
+        return PhotoGroup(
+            id: ids[0],
+            memberIDs: ids,
+            date: index.info[ids[0]]?.date ?? .distantPast,
+            suggestedKeeperID: best,
+            maxSharpness: maxSharp,
+            decisionID: decisionID,
+            status: status
+        )
+    }
+
+    private func score(_ id: String, _ maxSharp: Float) -> Float {
+        guard let r = records[id] else { return -10 }
+        var s = r.aesthetics ?? 0
+        if let fq = r.faceQuality { s += fq * 1.5 }
+        if r.eyesClosed { s -= 1 }
+        if maxSharp > 0 { s += 0.6 * r.sharpness / maxSharp }
+        if r.failed || r.needsICloud { s -= 5 }
+        return s
+    }
+
+    /// Next group to review: unreviewed groups newest first, then skipped ones.
+    func nextGroup(after currentID: String?) -> PhotoGroup? {
+        if let g = groups.first(where: { $0.status == .toReview && $0.id != currentID }) { return g }
+        let skipped = groups.filter { $0.status == .skipped }
+        guard !skipped.isEmpty else { return nil }
+        if let currentID, let idx = skipped.firstIndex(where: { $0.id == currentID }) {
+            let next = skipped[(idx + 1) % skipped.count]
+            return next.id == currentID ? nil : next
+        }
+        return skipped.first
+    }
+
+    func reviewMonths() -> [(start: Date, count: Int)] {
+        let calendar = Calendar.current
+        var counts: [Date: Int] = [:]
+        for g in groups where g.status == .toReview {
+            let month = calendar.dateInterval(of: .month, for: g.date)?.start ?? g.date
+            counts[month, default: 0] += 1
+        }
+        return counts.sorted { $0.key > $1.key }.map { (start: $0.key, count: $0.value) }
+    }
+
+    func reviewCount(inMonthOf date: Date) -> Int {
+        groups.filter {
+            $0.status == .toReview && Calendar.current.isDate($0.date, equalTo: date, toGranularity: .month)
+        }.count
+    }
+
+    func firstReviewGroup(inMonthOf date: Date) -> PhotoGroup? {
+        groups.first {
+            $0.status == .toReview && Calendar.current.isDate($0.date, equalTo: date, toGranularity: .month)
+        }
+    }
+
+    // MARK: - Decisions & cart
+
+    func applyGroup(_ group: PhotoGroup, keepers: Set<String>) {
+        let decisionID = group.decisionID ?? UUID().uuidString
+        updateState { s in
+            s.decisions[decisionID] = GroupDecision(
+                id: decisionID, status: .done, keeperIDs: keepers,
+                memberIDs: Set(group.memberIDs), decidedAt: Date()
+            )
+            for id in group.memberIDs { s.assetDecision[id] = decisionID }
+            s.cart.removeAll { $0.decisionID == decisionID }
+            for id in group.memberIDs where !keepers.contains(id) {
+                s.cart.removeAll { $0.assetID == id }
+                s.cart.append(CartItem(assetID: id, source: .similar, decisionID: decisionID, addedAt: Date()))
+            }
+        }
+        regroup()
+    }
+
+    func skipGroup(_ group: PhotoGroup) {
+        let decisionID = group.decisionID ?? UUID().uuidString
+        updateState { s in
+            s.cart.removeAll { $0.decisionID == decisionID }
+            s.decisions[decisionID] = GroupDecision(
+                id: decisionID, status: .skipped, keeperIDs: [],
+                memberIDs: Set(group.memberIDs), decidedAt: Date()
+            )
+            for id in group.memberIDs { s.assetDecision[id] = decisionID }
+        }
+        regroup()
+    }
+
+    func undoDecision(_ decisionID: String) {
+        updateState { s in
+            s.cart.removeAll { $0.decisionID == decisionID }
+            s.decisions[decisionID] = nil
+            s.assetDecision = s.assetDecision.filter { $0.value != decisionID }
+        }
+        regroup()
+    }
+
+    /// Takes one photo out of the cart. For a similar-group photo, it becomes a keeper.
+    func removeFromCart(_ assetID: String) {
+        updateState { s in
+            guard let item = s.cart.first(where: { $0.assetID == assetID }) else { return }
+            s.cart.removeAll { $0.assetID == assetID }
+            if let d = item.decisionID { s.decisions[d]?.keeperIDs.insert(assetID) }
+        }
+        refreshSummaries()
+    }
+
+    func clearCart() {
+        let decisionIDs = Set(state.cart.compactMap(\.decisionID))
+        updateState { s in
+            s.cart.removeAll()
+            for d in decisionIDs { s.decisions[d] = nil }
+            s.assetDecision = s.assetDecision.filter { !decisionIDs.contains($0.value) }
+        }
+        regroup()
+    }
+
+    func largeQueue() -> [String] {
+        let inCart = Set(state.cart.map(\.assetID))
+        return sizes
+            .filter { index.info[$0.key] != nil && !state.keptLarge.contains($0.key) && !inCart.contains($0.key) }
+            .sorted { abs($0.value) > abs($1.value) }
+            .prefix(2000)
+            .map(\.key)
+    }
+
+    func markLarge(_ id: String, delete: Bool) {
+        updateState { s in
+            if delete {
+                if !s.cart.contains(where: { $0.assetID == id }) {
+                    s.cart.append(CartItem(assetID: id, source: .large, decisionID: nil, addedAt: Date()))
+                }
+            } else {
+                s.keptLarge.insert(id)
+            }
+        }
+        refreshSummaries()
+    }
+
+    func undoLarge(_ id: String) {
+        updateState { s in
+            s.keptLarge.remove(id)
+            s.cart.removeAll { $0.assetID == id && $0.source == .large }
+        }
+        refreshSummaries()
+    }
+
+    /// Members of a decided group that still exist, oldest first.
+    func members(ofDecision decisionID: String) -> [String] {
+        guard let d = state.decisions[decisionID] else { return [] }
+        return d.memberIDs
+            .filter { index.info[$0] != nil }
+            .sorted { (index.info[$0]?.date ?? .distantPast) < (index.info[$1]?.date ?? .distantPast) }
+    }
+
+    /// Deletes everything in the cart in one batch. iOS asks the user to confirm;
+    /// deleted items go to Recently Deleted. Returns false if nothing was deleted.
+    func checkout() async -> Bool {
+        let ids = state.cart.map(\.assetID)
+        guard !ids.isEmpty else { return false }
+        let toDelete = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil)
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                PHAssetChangeRequest.deleteAssets(toDelete)
+            }
+        } catch {
+            return false
+        }
+
+        var stillThere = Set<String>()
+        PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil)
+            .enumerateObjects { asset, _, _ in stillThere.insert(asset.localIdentifier) }
+        let deleted = Set(ids.filter { !stillThere.contains($0) })
+        guard !deleted.isEmpty else { return false }
+
+        let bytes = deleted.reduce(Int64(0)) { $0 + size($1) }
+        updateState { s in s.cart.removeAll { deleted.contains($0.assetID) } }
+        lastDeletion = DeletionResult(count: deleted.count, bytes: bytes)
+
+        // Re-index so groups reflect the deletion.
+        stopScan()
+        startScan()
+        return true
+    }
+
+    // MARK: - iCloud downloads
+
+    /// Downloads (a small copy of) photos that have no usable copy on the device,
+    /// a few at a time, then analyzes them. Their whole burst is re-analyzed so the
+    /// visual distances to their neighbors can be computed.
+    func startICloudDownload() {
+        guard downloadTask == nil, isAuthorized else { return }
+        let bursts = index.bursts.filter { burst in burst.contains { records[$0]?.needsICloud == true } }
+        let pendingIDs = Set(bursts.flatMap { $0 }.filter { records[$0]?.needsICloud == true })
+        guard !pendingIDs.isEmpty else { return }
+
+        download = DownloadStatus(done: 0, total: pendingIDs.count, inFlight: 0, failed: 0)
+        updateIdleTimer()
+        downloadTask = Task { [weak self] in
+            await self?.runDownload(bursts: bursts, pendingIDs: pendingIDs)
+            guard let self else { return }
+            self.downloadTask = nil
+            self.download = nil
+            self.updateIdleTimer()
+        }
+    }
+
+    func stopICloudDownload() {
+        downloadTask?.cancel()
+        downloadTask = nil
+        download = nil
+        updateIdleTimer()
+    }
+
+    static let downloadsInFlight = 3
+
+    private func runDownload(bursts: [[String]], pendingIDs: Set<String>) async {
+        var i = 0
+        while i < bursts.count {
+            var batch: [[String]] = []
+            var batchCount = 0
+            while i < bursts.count, batch.isEmpty || batchCount < 12 {
+                batch.append(bursts[i])
+                batchCount += bursts[i].count
+                i += 1
+            }
+            let flat = batch.flatMap { $0 }
+            download?.inFlight = min(Self.downloadsInFlight, flat.filter { pendingIDs.contains($0) }.count)
+            let results = await PhotoAnalyzer.analyzeMany(
+                flat.map { index.assets[$0] },
+                allowNetwork: true,
+                maxConcurrent: Self.downloadsInFlight
+            ) { [weak self] position, outcome in
+                guard pendingIDs.contains(flat[position]) else { return }
+                await MainActor.run {
+                    self?.download?.done += 1
+                    if outcome.analysis == nil { self?.download?.failed += 1 }
+                }
+            }
+            if Task.isCancelled { return }
+
+            var offset = 0
+            for burst in batch {
+                let slice = Array(results[offset..<(offset + burst.count)])
+                // A photo that still can't be fetched is marked failed, not retried forever.
+                let settled = slice.map { outcome -> AnalysisOutcome in
+                    if case .needsICloud = outcome { return .failed }
+                    return outcome
+                }
+                storeBurst(burst, settled)
+                offset += burst.count
+            }
+            markDirty(.records)
+            regroup()
+        }
+    }
+
+    // MARK: - Summaries
+
+    func refreshSummaries() {
+        let review = groups.filter { $0.status == .toReview }
+        reviewGroupCount = review.count
+        skippedGroupCount = groups.filter { $0.status == .skipped }.count
+        reclaimableBytes = review.reduce(Int64(0)) { sum, g in
+            sum + g.memberIDs.filter { $0 != g.suggestedKeeperID }.reduce(Int64(0)) { $0 + size($1) }
+        }
+
+        let inCart = Set(state.cart.map(\.assetID))
+        var count = 0
+        var bytes: Int64 = 0
+        var estimates = false
+        for (id, raw) in sizes where abs(raw) >= Self.largeThreshold {
+            guard index.info[id] != nil, !inCart.contains(id), !state.keptLarge.contains(id) else { continue }
+            count += 1
+            bytes += abs(raw)
+            if raw < 0 { estimates = true }
+        }
+        largeCount = count
+        largeBytes = bytes
+        largeHasEstimates = estimates
+        cartBytes = state.cart.reduce(Int64(0)) { $0 + size($1.assetID) }
+        cartEstimatedCount = state.cart.filter { isSizeEstimated($0.assetID) }.count
+        cartSharedCount = state.cart.filter { index.info[$0.assetID]?.isShared == true }.count
+    }
+
+    // MARK: - Status text
+
+    var scanStatusText: String? {
+        if state.scanPaused {
+            return scan.total > 0
+                ? "Scanning paused · \(Format.number(scan.done)) of \(Format.number(scan.total))"
+                : "Scanning paused"
+        }
+        switch scan.phase {
+        case .idle:
+            return nil
+        case .indexing:
+            return "Reading your library…"
+        case .measuring:
+            return "Measuring file sizes… \(Format.number(scan.done)) of \(Format.number(scan.total))"
+        case .analyzing:
+            var text = "Scanning… \(Format.number(scan.done)) of \(Format.number(scan.total))"
+            if let eta = scan.eta { text += " · ~\(Format.eta(eta))" }
+            return text
+        case .complete:
+            return scanJustCompleted ? "✓ Scan complete · \(Format.plural(groups.count, "group")) found" : nil
+        }
+    }
+
+    // MARK: - Persistence
+
+    private func updateState(_ change: (inout AppState) -> Void) {
+        change(&state)
+        markDirty(.state)
+    }
+
+    private func markDirty(_ file: Persistence.File) {
+        dirty.insert(file)
+        guard saveTask == nil else { return }
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            self?.saveNow()
+        }
+    }
+
+    func saveNow(synchronously: Bool = false) {
+        saveTask?.cancel()
+        saveTask = nil
+        let files = dirty
+        dirty.removeAll()
+        guard !files.isEmpty else { return }
+        let state = self.state
+        let records = self.records
+        let sizes = self.sizes
+        let write = {
+            for file in files {
+                switch file {
+                case .state: Persistence.save(state, file: .state)
+                case .records: Persistence.save(records, file: .records)
+                case .sizes: Persistence.save(sizes, file: .sizes)
+                }
+            }
+        }
+        if synchronously {
+            write()
+        } else {
+            Task.detached(priority: .utility) { write() }
+        }
+    }
+}

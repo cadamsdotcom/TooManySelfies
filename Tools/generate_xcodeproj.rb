@@ -1,0 +1,44 @@
+require 'xcodeproj'
+root = ARGV[0]
+Dir.chdir(root)
+path = 'TooManySelfies.xcodeproj'
+FileUtils.rm_rf(path)
+project = Xcodeproj::Project.new(path)
+target = project.new_target(:application, 'TooManySelfies', :ios, '18.0')
+main = project.main_group.new_group('TooManySelfies', 'TooManySelfies')
+groups = {}
+Dir.glob('TooManySelfies/**/*.swift').sort.each do |f|
+  rel = f.sub('TooManySelfies/', '')
+  dir = File.dirname(rel)
+  g = dir == '.' ? main : (groups[dir] ||= main.new_group(dir, dir))
+  ref = g.new_reference(File.basename(rel))
+  target.add_file_references([ref])
+end
+assets = main.new_reference('Assets.xcassets')
+target.add_resources([assets])
+target.build_configurations.each do |c|
+  s = c.build_settings
+  s['PRODUCT_NAME'] = 'TooManySelfies'
+  s['PRODUCT_BUNDLE_IDENTIFIER'] = 'com.toomanyselfies.app.k7q3'
+  s['IPHONEOS_DEPLOYMENT_TARGET'] = '18.0'
+  s['TARGETED_DEVICE_FAMILY'] = '1'
+  s['SWIFT_VERSION'] = '5.0'
+  s['SWIFT_STRICT_CONCURRENCY'] = 'minimal'
+  s['CODE_SIGN_STYLE'] = 'Automatic'
+  s['GENERATE_INFOPLIST_FILE'] = 'YES'
+  s['INFOPLIST_KEY_CFBundleDisplayName'] = 'TooManySelfies'
+  s['INFOPLIST_KEY_NSPhotoLibraryUsageDescription'] = 'TooManySelfies scans your library to find similar photos and large items. Your photos are analyzed on this iPhone and never uploaded.'
+  s['INFOPLIST_KEY_UILaunchScreen_Generation'] = 'YES'
+  s['INFOPLIST_KEY_UIApplicationSceneManifest_Generation'] = 'YES'
+  s['INFOPLIST_KEY_UISupportedInterfaceOrientations'] = 'UIInterfaceOrientationPortrait'
+  s['MARKETING_VERSION'] = '1.0'
+  s['CURRENT_PROJECT_VERSION'] = '1'
+  s['ENABLE_PREVIEWS'] = 'YES'
+  s['ASSETCATALOG_COMPILER_APPICON_NAME'] = 'AppIcon'
+  s.delete('INFOPLIST_FILE')
+end
+scheme = Xcodeproj::XCScheme.new
+scheme.configure_with_targets(target, nil, launch_target: true)
+scheme.save_as(path, 'TooManySelfies', true)
+project.save
+puts "ok"

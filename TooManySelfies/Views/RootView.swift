@@ -1,0 +1,76 @@
+import Photos
+import SwiftUI
+
+struct RootView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var bindable = model
+        Group {
+            if model.isAuthorized {
+                NavigationStack(path: $bindable.path) {
+                    HomeView()
+                        .navigationDestination(for: Route.self) { route in
+                            switch route {
+                            case .similar: SimilarReviewView()
+                            case .large: LargeItemsReviewView()
+                            case .checkout: CheckoutView()
+                            case .done: DoneView()
+                            }
+                        }
+                }
+            } else if model.authStatus == .notDetermined {
+                WelcomeView()
+            } else {
+                AccessDeniedView()
+            }
+        }
+    }
+}
+
+struct WelcomeView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Spacer()
+            Image(systemName: "photo.stack")
+                .font(.system(size: 64))
+                .foregroundStyle(.tint)
+            Text("TooManySelfies")
+                .font(.largeTitle.bold())
+            Text("Too many selfies? Keep the best one, clear out the rest, and find your biggest videos.\nPhotos are analyzed on your iPhone and never uploaded.")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+            Spacer()
+            Button {
+                Task { await model.requestAccess() }
+            } label: {
+                Text("Allow Photo Access").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            Text("Choose “Allow Full Access” so the whole library can be scanned.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        .padding(24)
+    }
+}
+
+struct AccessDeniedView: View {
+    var body: some View {
+        ContentUnavailableView {
+            Label("No Photo Access", systemImage: "photo.badge.exclamationmark")
+        } description: {
+            Text("TooManySelfies needs access to your photo library. You can allow it in Settings.")
+        } actions: {
+            Button("Open Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            }
+            .buttonStyle(.borderedProminent)
+        }
+    }
+}

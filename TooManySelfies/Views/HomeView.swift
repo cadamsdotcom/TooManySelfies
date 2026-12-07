@@ -1,0 +1,279 @@
+import SwiftUI
+
+struct HomeView: View {
+    @Environment(AppModel.self) private var model
+    @State private var showSensitivity = false
+    @State private var confirmRescan = false
+    @State private var confirmClear = false
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                similarCard
+                largeCard
+                if model.cartCount > 0 { cartCard }
+                if model.authStatus == .limited {
+                    Text("TooManySelfies only has access to some of your photos. Allow full access in Settings › Privacy › Photos to scan everything.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal)
+                }
+            }
+            .padding()
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .navigationTitle("TooManySelfies")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { menu }
+        }
+        .sheet(isPresented: $showSensitivity) {
+            SensitivitySheet()
+                .presentationDetents([.medium, .large])
+        }
+        .confirmationDialog("Rescan entire library?", isPresented: $confirmRescan, titleVisibility: .visible) {
+            Button("Rescan") { model.rescanEverything() }
+        } message: {
+            Text("Every photo is analyzed again. Your decisions and cart are kept.")
+        }
+        .confirmationDialog("Clear all app data?", isPresented: $confirmClear, titleVisibility: .visible) {
+            Button("Clear App Data", role: .destructive) { model.clearAllData() }
+        } message: {
+            Text("Forgets scan results, decisions and the cart, then starts a fresh scan. Your photos aren't touched.")
+        }
+    }
+
+    // MARK: Cards
+
+    private var similarCard: some View {
+        Card(
+            title: "Similar photos",
+            systemImage: "square.on.square",
+            subtitle: similarSubtitle
+        ) {
+            if let status = model.scanStatusText {
+                VStack(alignment: .leading, spacing: 6) {
+                    if model.isScanning, model.scan.phase == .analyzing || model.scan.phase == .measuring {
+                        ProgressView(value: model.scan.fraction)
+                    }
+                    HStack {
+                        Text(status)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                        Spacer()
+                        if model.state.scanPaused {
+                            Button("Resume") { model.togglePause() }.font(.footnote.weight(.semibold))
+                        }
+                    }
+                }
+            }
+            iCloudRow
+            NavigationLink(value: Route.similar) {
+                Text("Review").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(model.reviewGroupCount + model.skippedGroupCount == 0)
+        }
+    }
+
+    /// Photos with no usable copy on the device. Downloading is on demand, so it
+    /// never uses mobile data without asking.
+    @ViewBuilder
+    private var iCloudRow: some View {
+        if let download = model.download {
+            VStack(alignment: .leading, spacing: 6) {
+                ProgressView(value: download.fraction)
+                HStack {
+                    Label(
+                        "Downloading from iCloud… \(Format.number(download.done)) of \(Format.number(download.total)) · \(AppModel.downloadsInFlight) at a time",
+                        systemImage: "icloud.and.arrow.down"
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    Spacer()
+                    Button("Pause") { model.stopICloudDownload() }
+                        .font(.footnote.weight(.semibold))
+                }
+                if download.failed > 0 {
+                    Text("\(Format.plural(download.failed, "photo")) couldn't be downloaded")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+            }
+        } else if model.iCloudOnlyCount > 0 && !model.isScanning {
+            HStack(alignment: .firstTextBaseline) {
+                Label(
+                    "\(Format.plural(model.iCloudOnlyCount, "photo")) \(model.iCloudOnlyCount == 1 ? "is" : "are") only in iCloud",
+                    systemImage: "icloud"
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                Spacer()
+                Button("Download") { model.startICloudDownload() }
+                    .font(.footnote.weight(.semibold))
+            }
+        }
+    }
+
+    private var similarSubtitle: String {
+        if !model.indexReady { return "Reading your library…" }
+        if model.reviewGroupCount == 0 && model.skippedGroupCount == 0 {
+            return model.isScanning ? "Looking for similar photos…" : "Nothing to review"
+        }
+        var text = "\(Format.plural(model.reviewGroupCount, "group")) to review"
+        if model.reclaimableBytes > 0 { text += " · ~\(Format.bytes(model.reclaimableBytes))" }
+        if model.skippedGroupCount > 0 { text += " · \(model.skippedGroupCount) skipped" }
+        return text
+    }
+
+    private var largeCard: some View {
+        Card(
+            title: "Large items",
+            systemImage: "externaldrive",
+            subtitle: largeSubtitle
+        ) {
+            NavigationLink(value: Route.large) {
+                Text("Review").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .disabled(!model.indexReady || model.scan.phase == .measuring)
+        }
+    }
+
+    private var largeSubtitle: String {
+        if !model.indexReady { return "Reading your library…" }
+        if model.scan.phase == .measuring { return "Measuring file sizes…" }
+        return "\(Format.plural(model.largeCount, "item")) over 50 MB · \(Format.bytes(model.largeBytes, estimated: model.largeHasEstimates))"
+    }
+
+    private var cartCard: some View {
+        Card(
+            title: "Ready to delete",
+            systemImage: "trash",
+            subtitle: "\(Format.plural(model.cartCount, "item")) · \(Format.bytes(model.cartBytes, estimated: model.cartEstimatedCount > 0))"
+        ) {
+            NavigationLink(value: Route.checkout) {
+                Text("Check Out").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.red)
+        }
+    }
+
+    // MARK: Menu
+
+    private var menu: some View {
+        Menu {
+            if let last = model.state.lastFullScan {
+                Text("Last scan: \(last.formatted(date: .abbreviated, time: .shortened))")
+            }
+            Button(
+                model.state.scanPaused ? "Resume Scanning" : "Pause Scanning",
+                systemImage: model.state.scanPaused ? "play" : "pause"
+            ) {
+                model.togglePause()
+            }
+            Button("Rescan Entire Library", systemImage: "arrow.clockwise") { confirmRescan = true }
+            Toggle(
+                "Keep Screen Awake While Scanning",
+                isOn: Binding(get: { model.state.keepAwake }, set: { model.setKeepAwake($0) })
+            )
+            Button("Similarity Settings…", systemImage: "slider.horizontal.3") { showSensitivity = true }
+            Divider()
+            Button("Clear App Data", systemImage: "xmark.bin", role: .destructive) { confirmClear = true }
+        } label: {
+            Image(systemName: "line.3.horizontal")
+        }
+        .accessibilityLabel("Menu")
+    }
+}
+
+private struct Card<Content: View>: View {
+    let title: String
+    let systemImage: String
+    let subtitle: String
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Image(systemName: systemImage).foregroundStyle(.tint)
+                Text(title).font(.headline)
+            }
+            Text(subtitle)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+            content
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+    }
+}
+
+struct SensitivitySheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var percent: Double = 70
+    @State private var window: Double = 10
+
+    static let windows: [Double] = [5, 10, 30, 60]
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    HStack {
+                        Text("Look alike")
+                        Spacer()
+                        Text("\(Int(percent))%")
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                    Slider(value: $percent, in: 55...95, step: 1) { editing in
+                        if !editing { model.setSimilarity(percent: percent) }
+                    }
+                    HStack {
+                        Text("Same moment")
+                        Spacer()
+                        Text("Nearly identical")
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                } footer: {
+                    Text("How alike two photos must look to be grouped.")
+                }
+
+                Section {
+                    Picker("Time between shots", selection: $window) {
+                        ForEach(Self.windows, id: \.self) { seconds in
+                            Text("\(Int(seconds)) s").tag(seconds)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .onChange(of: window) { _, value in model.setTimeWindow(value) }
+                } header: {
+                    Text("Time between shots")
+                } footer: {
+                    Text("Photos are only grouped if they were taken within this many seconds of each other.")
+                }
+
+                Section {
+                    Text("\(Format.plural(model.groups.count, "group")) with these settings")
+                        .monospacedDigit()
+                }
+            }
+            .navigationTitle("Similarity")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+            .onAppear {
+                percent = model.state.similarityPercent
+                window = model.state.timeWindow
+            }
+        }
+    }
+}

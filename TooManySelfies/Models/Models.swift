@@ -1,0 +1,126 @@
+import Foundation
+
+/// What the scanner learned about one photo that sits in a "burst"
+/// (photos taken within a minute of each other).
+struct PhotoRecord: Codable {
+    /// The photo just before this one in its burst when it was analyzed.
+    /// If the burst changes (photos added/removed), the burst is re-analyzed.
+    var previousID: String?
+    /// Visual distances (0 = identical ... ~1.4) to the previous photos in the burst:
+    /// `neighbors[0]` is the photo just before, `neighbors[1]` the one before that, etc.
+    var neighbors: [Float]
+    /// Mean Vision face-capture quality (0...1); nil when no faces were found.
+    var faceQuality: Float?
+    var eyesClosed: Bool
+    /// Laplacian variance of a small grayscale copy: higher = sharper.
+    var sharpness: Float
+    /// Vision aesthetics score (-1...1).
+    var aesthetics: Float?
+    var isUtility: Bool
+    /// No usable copy on the device: the photo lives only in iCloud.
+    var needsICloud: Bool = false
+    /// Couldn't be analyzed for another reason.
+    var failed: Bool = false
+    /// The asset's modification date when analyzed: an edit invalidates the record.
+    var modified: TimeInterval
+    /// Vision feature-print revision: an iOS update can change it, invalidating distances.
+    var revision: Int
+}
+
+enum GroupStatus: String, Codable {
+    case toReview, skipped, done
+}
+
+struct GroupDecision: Codable, Identifiable {
+    var id: String
+    var status: GroupStatus
+    var keeperIDs: Set<String>
+    var memberIDs: Set<String>
+    var decidedAt: Date
+}
+
+enum CartSource: String, Codable {
+    case similar, large
+}
+
+struct CartItem: Codable, Identifiable, Hashable {
+    var id: String { assetID }
+    var assetID: String
+    var source: CartSource
+    /// For items from a similar group: the group decision that put it here.
+    var decisionID: String?
+    var addedAt: Date
+}
+
+/// A group of similar photos, derived from the library + scan records.
+struct PhotoGroup: Identifiable, Equatable {
+    /// The oldest member's id.
+    let id: String
+    /// Oldest first.
+    let memberIDs: [String]
+    let date: Date
+    let suggestedKeeperID: String
+    let maxSharpness: Float
+    let decisionID: String?
+    let status: GroupStatus
+}
+
+/// Everything small the app persists (decisions, cart, settings).
+struct AppState: Codable {
+    var decisions: [String: GroupDecision] = [:]
+    var assetDecision: [String: String] = [:]
+    var cart: [CartItem] = []
+    var keptLarge: Set<String> = []
+    /// How alike photos must look to be grouped, as a percentage (55...95).
+    var similarityPercent: Double = 70
+    /// Max seconds between two shots for them to be grouped.
+    var timeWindow: Double = 10
+    var keepAwake: Bool = true
+    var scanPaused: Bool = false
+    var lastFullScan: Date?
+}
+
+struct ScanStatus: Equatable {
+    enum Phase: Equatable { case idle, indexing, measuring, analyzing, complete }
+    var phase: Phase = .idle
+    var done = 0
+    var total = 0
+    var eta: TimeInterval?
+
+    var fraction: Double { total == 0 ? 0 : min(1, Double(done) / Double(total)) }
+}
+
+struct DownloadStatus: Equatable {
+    var done = 0
+    var total = 0
+    var inFlight = 0
+    var failed = 0
+    var fraction: Double { total == 0 ? 0 : min(1, Double(done) / Double(total)) }
+}
+
+struct DeletionResult: Equatable {
+    var count: Int
+    var bytes: Int64
+}
+
+enum Route: Hashable {
+    case similar, large, checkout, done
+}
+
+extension AppState {
+    /// Tolerant decoding: settings added in later versions fall back to defaults
+    /// instead of throwing away every decision and the cart.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = AppState()
+        decisions = try c.decodeIfPresent([String: GroupDecision].self, forKey: .decisions) ?? d.decisions
+        assetDecision = try c.decodeIfPresent([String: String].self, forKey: .assetDecision) ?? d.assetDecision
+        cart = try c.decodeIfPresent([CartItem].self, forKey: .cart) ?? d.cart
+        keptLarge = try c.decodeIfPresent(Set<String>.self, forKey: .keptLarge) ?? d.keptLarge
+        similarityPercent = try c.decodeIfPresent(Double.self, forKey: .similarityPercent) ?? d.similarityPercent
+        timeWindow = try c.decodeIfPresent(Double.self, forKey: .timeWindow) ?? d.timeWindow
+        keepAwake = try c.decodeIfPresent(Bool.self, forKey: .keepAwake) ?? d.keepAwake
+        scanPaused = try c.decodeIfPresent(Bool.self, forKey: .scanPaused) ?? d.scanPaused
+        lastFullScan = try c.decodeIfPresent(Date.self, forKey: .lastFullScan)
+    }
+}

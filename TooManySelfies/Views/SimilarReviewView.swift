@@ -1,0 +1,460 @@
+import SwiftUI
+
+/// Steps through similar-photo groups one at a time.
+struct SimilarReviewView: View {
+    @Environment(AppModel.self) private var model
+    @State private var currentID: String?
+    @State private var history: [String] = []
+    @State private var selection: String?
+    @State private var keepers: Set<String> = []
+    @State private var started = false
+    @State private var place: String?
+
+    private var group: PhotoGroup? { currentID.flatMap { model.group(id: $0) } }
+
+    var body: some View {
+        Group {
+            if let group {
+                content(group)
+            } else {
+                caughtUp
+            }
+        }
+        .navigationTitle(group.map { $0.date.formatted(.dateTime.month(.wide).year()) } ?? "Similar photos")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                ScanRing()
+                moreMenu
+                CartButton()
+            }
+        }
+        .onAppear {
+            guard !started else { return }
+            started = true
+            load(model.nextGroup(after: nil))
+        }
+        .onChange(of: model.groups) {
+            // New groups found by the scan while we were "caught up".
+            if group == nil, let next = model.nextGroup(after: nil) { load(next) }
+        }
+    }
+
+    // MARK: Group screen
+
+    @ViewBuilder
+    private func content(_ group: PhotoGroup) -> some View {
+        let members = group.memberIDs
+        let dates = members.map { model.info($0)?.date ?? group.date }
+        let current = selection.flatMap { members.contains($0) ? $0 : nil } ?? group.suggestedKeeperID
+
+        VStack(spacing: 0) {
+            header(group)
+
+            if let asset = model.asset(current) {
+                ZoomablePhoto(asset: asset)
+                    .onTapGesture(count: 2) { keepers = [current] }
+                    .onTapGesture { toggle(current) }
+                    .overlay(alignment: .topLeading) { badges(current, group) }
+                    .overlay(alignment: .bottom) { keepPill(current) }
+                    .frame(maxHeight: .infinity)
+            } else {
+                Spacer()
+            }
+
+            Text("Tap photo to keep/delete · Double-tap to keep only this one")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .padding(.top, 6)
+
+            GroupTimeline(
+                ids: members,
+                dates: dates,
+                selection: $selection,
+                keepers: keepers,
+                place: place
+            )
+            .padding(.top, 8)
+            .task(id: group.id) {
+                place = nil
+                let assets = members.compactMap { model.asset($0) }
+                place = await PlaceNames.shared.name(for: assets)
+            }
+
+            ThumbStrip(
+                ids: members,
+                dates: dates,
+                selection: $selection,
+                keepers: keepers,
+                suggested: group.suggestedKeeperID
+            )
+            .id(group.id)
+            .padding(.bottom, 8)
+
+            bottomBar(group)
+        }
+    }
+
+    private func header(_ group: PhotoGroup) -> some View {
+        let left = model.reviewCount(inMonthOf: group.date)
+        let kept = keepers.intersection(group.memberIDs).count
+        let text = group.status == .skipped
+            ? "Skipped earlier"
+            : "\(left) left this month · \(model.reviewGroupCount) to review in total"
+        return VStack(spacing: 2) {
+            Text(text)
+            Text("Keeping \(kept) of \(group.memberIDs.count)")
+                .fontWeight(.semibold)
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .monospacedDigit()
+        .padding(.vertical, 6)
+    }
+
+    private func badges(_ id: String, _ group: PhotoGroup) -> some View {
+        HStack(spacing: 6) {
+            if id == group.suggestedKeeperID {
+                Badge(text: "Best", systemImage: "star.fill", color: .yellow)
+            }
+            if model.record(id)?.eyesClosed == true {
+                Badge(text: "Eyes closed?", systemImage: "eye.slash", color: .orange)
+            }
+            if model.isBlurry(id, in: group) {
+                Badge(text: "Blurry", systemImage: "camera.filters", color: .orange)
+            }
+            if let quality = model.record(id)?.faceQuality {
+                Badge(text: "Face \(Int((quality * 100).rounded()))", systemImage: "face.smiling")
+            }
+        }
+        .padding(10)
+    }
+
+    private func keepPill(_ id: String) -> some View {
+        let keep = keepers.contains(id)
+        return Label(keep ? "Keep" : "Delete", systemImage: keep ? "checkmark" : "xmark")
+            .font(.subheadline.bold())
+            .padding(.horizontal, 14)
+            .padding(.vertical, 7)
+            .background(keep ? Color.green : Color.red, in: Capsule())
+            .foregroundStyle(.white)
+            .padding(12)
+            .animation(.snappy(duration: 0.15), value: keep)
+    }
+
+    private func bottomBar(_ group: PhotoGroup) -> some View {
+        let deleteCount = group.memberIDs.count - keepers.intersection(group.memberIDs).count
+        let title: String
+        if deleteCount == 0 {
+            title = "Keep All & Next"
+        } else if deleteCount == group.memberIDs.count {
+            title = "Delete All \(deleteCount) & Next"
+        } else {
+            title = "Delete \(deleteCount) & Next"
+        }
+        return HStack(spacing: 12) {
+            Button("Skip") { skip(group) }
+                .buttonStyle(.bordered)
+            Button {
+                apply(group)
+            } label: {
+                Text(title).frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(deleteCount == 0 ? .accentColor : .red)
+        }
+        .controlSize(.large)
+        .padding(.horizontal)
+        .padding(.bottom, 8)
+    }
+
+    // MARK: Menus
+
+    private var moreMenu: some View {
+        Menu {
+            Button("Previous Group", systemImage: "arrow.uturn.backward") { goBack() }
+                .disabled(history.isEmpty)
+            let months = model.reviewMonths()
+            if !months.isEmpty {
+                Menu("Jump to Month", systemImage: "calendar") {
+                    ForEach(months, id: \.start) { month in
+                        Button("\(month.start.formatted(.dateTime.month(.wide).year())) · \(month.count)") {
+                            if let current = currentID { history.append(current) }
+                            load(model.firstReviewGroup(inMonthOf: month.start))
+                        }
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+    }
+
+    // MARK: Caught up
+
+    private var caughtUp: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "checkmark.circle")
+                .font(.system(size: 56))
+                .foregroundStyle(.green)
+            Text("All caught up").font(.title2.bold())
+            if model.isScanning {
+                Text("More groups will appear as the scan continues.")
+                    .foregroundStyle(.secondary)
+            }
+            if model.cartCount > 0 {
+                NavigationLink(value: Route.checkout) {
+                    Text("Review & Delete \(Format.plural(model.cartCount, "item"))")
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.red)
+            }
+            if !history.isEmpty {
+                Button("Previous Group") { goBack() }
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding()
+    }
+
+    // MARK: Actions
+
+    private func load(_ group: PhotoGroup?) {
+        currentID = group?.id
+        guard let group else { return }
+        if let decisionID = group.decisionID,
+           let decision = model.state.decisions[decisionID],
+           decision.status == .done {
+            keepers = decision.keeperIDs.intersection(group.memberIDs)
+        } else {
+            keepers = [group.suggestedKeeperID]
+        }
+        selection = group.suggestedKeeperID
+    }
+
+    private func toggle(_ id: String) {
+        if keepers.contains(id) { keepers.remove(id) } else { keepers.insert(id) }
+    }
+
+    private func apply(_ group: PhotoGroup) {
+        history.append(group.id)
+        model.applyGroup(group, keepers: keepers.intersection(group.memberIDs))
+        load(model.nextGroup(after: group.id))
+    }
+
+    private func skip(_ group: PhotoGroup) {
+        history.append(group.id)
+        model.skipGroup(group)
+        load(model.nextGroup(after: group.id))
+    }
+
+    private func goBack() {
+        while let previous = history.popLast() {
+            if let group = model.group(id: previous) {
+                load(group)
+                return
+            }
+        }
+    }
+}
+
+/// Thumb-slide along the bottom: drag across it and the big photo follows.
+struct ThumbStrip: View {
+    let ids: [String]
+    let dates: [Date]
+    @Binding var selection: String?
+    let keepers: Set<String>
+    let suggested: String
+
+    @Environment(AppModel.self) private var model
+    private let itemWidth: CGFloat = 44
+
+    var body: some View {
+        GeometryReader { geo in
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 4) {
+                        ForEach(Array(ids.enumerated()), id: \.element) { index, id in
+                            VStack(spacing: 6) {
+                                Text(offsetLabel(index))
+                                    .font(.system(size: 9, weight: id == selection ? .bold : .regular))
+                                    .monospacedDigit()
+                                    .foregroundStyle(id == selection ? .primary : .secondary)
+                                    .lineLimit(1)
+                                    .fixedSize()
+                                    .frame(width: itemWidth)
+                                thumb(id)
+                            }
+                            .id(id)
+                        }
+                    }
+                    .scrollTargetLayout()
+                    .frame(height: geo.size.height)
+                }
+                .contentMargins(.horizontal, max(0, (geo.size.width - itemWidth) / 2), for: .scrollContent)
+                .scrollTargetBehavior(.viewAligned)
+                .scrollPosition(id: $selection, anchor: .center)
+                .onAppear {
+                    guard let selection else { return }
+                    DispatchQueue.main.async { proxy.scrollTo(selection, anchor: .center) }
+                }
+            }
+        }
+        .frame(height: 86)
+        .sensoryFeedback(.selection, trigger: selection)
+    }
+
+    /// Time from the selected photo to this one: "−0.42", "0", "+1.3".
+    private func offsetLabel(_ index: Int) -> String {
+        guard let selection, let selected = ids.firstIndex(of: selection) else { return "" }
+        if index == selected { return "0" }
+        return TimeOffset.short(dates[index].timeIntervalSince(dates[selected]))
+    }
+
+    private func thumb(_ id: String) -> some View {
+        let isSelected = id == selection
+        let keep = keepers.contains(id)
+        return AssetThumbnail(asset: model.asset(id), size: itemWidth)
+            .frame(width: itemWidth, height: 56)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .opacity(keep ? 1 : 0.45)
+            .overlay {
+                RoundedRectangle(cornerRadius: 6)
+                    .strokeBorder(isSelected ? Color.primary : (keep ? Color.green : Color.clear), lineWidth: 2)
+            }
+            .overlay(alignment: .topTrailing) {
+                if !keep {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white, .red)
+                        .padding(2)
+                }
+            }
+            .overlay(alignment: .bottomLeading) {
+                if id == suggested {
+                    Image(systemName: "star.fill")
+                        .font(.system(size: 9))
+                        .foregroundStyle(.yellow)
+                        .shadow(radius: 1)
+                        .padding(3)
+                }
+            }
+            .scaleEffect(isSelected ? 1.15 : 1)
+            .animation(.snappy(duration: 0.15), value: isSelected)
+            .onTapGesture {
+                withAnimation(.snappy) { selection = id }
+            }
+    }
+}
+
+/// A timeline of the group: one dot per photo, placed by when it was taken.
+/// Above it: where (city, country), the day, and the selected photo's exact time.
+/// The ends show the first and last photo's offset from the selected one;
+/// the middle shows the selected photo's time. Drag along it to scrub.
+struct GroupTimeline: View {
+    let ids: [String]
+    let dates: [Date]
+    @Binding var selection: String?
+    let keepers: Set<String>
+    var place: String?
+
+    private let inset: CGFloat = 8
+
+    var body: some View {
+        let start = dates.first ?? Date()
+        let end = dates.last ?? start
+        let span = max(end.timeIntervalSince(start), 0.001)
+        let selectedIndex = selection.flatMap { ids.firstIndex(of: $0) } ?? 0
+        let selectedDate = dates.indices.contains(selectedIndex) ? dates[selectedIndex] : start
+
+        // Least to most specific, top to bottom: place, date, time, timeline.
+        VStack(spacing: 2) {
+            // Space is always reserved, so the layout doesn't jump when the name arrives.
+            Label(place ?? " ", systemImage: "mappin.and.ellipse")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .opacity(place == nil ? 0 : 1)
+                .animation(.easeOut(duration: 0.2), value: place)
+
+            Text(selectedDate.formatted(.dateTime.weekday(.wide).day().month(.wide).year()))
+                .font(.caption.weight(.semibold))
+
+            HStack {
+                Text(TimeOffset.long(start.timeIntervalSince(selectedDate)))
+                Spacer()
+                Text(selectedDate.formatted(.dateTime.hour().minute().second().secondFraction(.fractional(2))))
+                    .foregroundStyle(.primary)
+                Spacer()
+                Text(TimeOffset.long(end.timeIntervalSince(selectedDate)))
+            }
+            .font(.caption2)
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+
+            GeometryReader { geo in
+                let width = max(1, geo.size.width - inset * 2)
+                let midY = geo.size.height / 2
+                ZStack {
+                    Capsule()
+                        .fill(Color.secondary.opacity(0.3))
+                        .frame(width: width, height: 2)
+                        .position(x: geo.size.width / 2, y: midY)
+                    ForEach(ids.indices, id: \.self) { i in
+                        let isSelected = i == selectedIndex
+                        let x = inset + CGFloat(dates[i].timeIntervalSince(start) / span) * width
+                        Circle()
+                            .fill(keepers.contains(ids[i]) ? Color.green : Color.red.opacity(0.7))
+                            .frame(width: isSelected ? 12 : 7, height: isSelected ? 12 : 7)
+                            .overlay {
+                                if isSelected { Circle().stroke(Color.primary, lineWidth: 2) }
+                            }
+                            .position(x: x, y: midY)
+                            .zIndex(isSelected ? 1 : 0)
+                    }
+                }
+                .frame(width: geo.size.width, height: geo.size.height)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            let fraction = Double(min(max((value.location.x - inset) / width, 0), 1))
+                            let t = fraction * span
+                            let nearest = ids.indices.min {
+                                abs(dates[$0].timeIntervalSince(start) - t) < abs(dates[$1].timeIntervalSince(start) - t)
+                            } ?? 0
+                            if selection != ids[nearest] { selection = ids[nearest] }
+                        }
+                )
+            }
+            .frame(height: 18)
+
+        }
+        .padding(.horizontal)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Timeline: photo \(selectedIndex + 1) of \(ids.count)\(place.map { ", \($0)" } ?? "")")
+    }
+}
+
+enum TimeOffset {
+    /// Compact, for labels above thumbnails: "−0.42", "+1.3", "+12", "+1m".
+    static func short(_ seconds: TimeInterval) -> String {
+        let sign = seconds < 0 ? "−" : "+"
+        let a = abs(seconds)
+        if a < 0.005 { return "0" }
+        if a < 1 { return sign + String(format: "%.2f", a) }
+        if a < 10 { return sign + String(format: "%.1f", a) }
+        if a < 60 { return sign + String(format: "%.0f", a) }
+        return sign + "\(Int(a) / 60)m"
+    }
+
+    /// With units, for the timeline ends: "−0.84s", "+12s", "+1m 05s".
+    static func long(_ seconds: TimeInterval) -> String {
+        let sign = seconds < 0 ? "−" : "+"
+        let a = abs(seconds)
+        if a < 0.005 { return "0s" }
+        if a < 10 { return sign + String(format: "%.2fs", a) }
+        if a < 60 { return sign + String(format: "%.0fs", a) }
+        return sign + String(format: "%dm %02ds", Int(a) / 60, Int(a) % 60)
+    }
+}
