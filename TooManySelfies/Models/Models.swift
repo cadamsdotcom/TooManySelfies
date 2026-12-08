@@ -57,7 +57,12 @@ struct ScoreBreakdown {
 }
 
 enum GroupStatus: String, Codable {
-    case toReview, skipped, done
+    case toReview
+    /// Every photo kept: nothing to delete, and not offered for review again.
+    /// Stored as "skipped", its name before Skip became Keep All.
+    case kept = "skipped"
+    /// Decided, with photos marked for deletion.
+    case done
 }
 
 struct GroupDecision: Codable, Identifiable {

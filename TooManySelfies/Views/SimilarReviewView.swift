@@ -8,8 +8,7 @@ struct SimilarReviewView: View {
     @Environment(AppModel.self) private var model
     @State private var currentID: String?
     @State private var history: [String] = []
-    /// Groups skipped since this screen opened, so Skip doesn't bring them round again.
-    @State private var skippedHere: Set<String> = []
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selection: String?
     @State private var keepers: Set<String> = []
     @State private var started = false
@@ -53,7 +52,7 @@ struct SimilarReviewView: View {
         }
         .onChange(of: model.groups) {
             // New groups found by the scan while we were "caught up".
-            if group == nil, let next = nextToReview(after: nil) { load(next) }
+            if group == nil, let next = model.nextGroup(after: nil) { load(next) }
         }
     }
 
@@ -248,33 +247,37 @@ struct SimilarReviewView: View {
     }
 
     private func bottomBar(_ group: PhotoGroup) -> some View {
-        let deleteCount = group.memberIDs.count - keepers.intersection(group.memberIDs).count
-        // Counts what's kept; the rest are marked for the Review & Delete list (nothing is
-        // deleted here). A group opened by tapping it in a list goes back there, so "Done".
+        let members = Set(group.memberIDs)
+        let keepCount = keepers.intersection(members).count
+        let allKept = keepCount == members.count
+        // A group opened by tapping it in a list goes back there, so "Done".
         let then = startID != nil ? "Done" : "Next"
-        let keepCount = group.memberIDs.count - deleteCount
-        let title: String
-        if deleteCount == 0 {
-            title = "Keep All & \(then)"
-        } else if keepCount == 0 {
-            title = "Keep None & \(then)"
-        } else {
-            title = "Keep \(keepCount) & \(then)"
-        }
+        // Nothing is deleted here: the rest are marked for the Review & Delete list.
         return HStack(spacing: 12) {
-            Button("Skip") { skip(group) }
-                .buttonStyle(.bordered)
             Button {
-                apply(group)
+                apply(group, keeping: members)
             } label: {
-                Text(title).frame(maxWidth: .infinity)
+                Text("Keep All").frame(maxWidth: allKept ? .infinity : nil)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(deleteCount == 0 ? .accentColor : .red)
+            .buttonStyle(.bordered)
+            // With every photo kept the two buttons would do the same thing, so the
+            // second one slides away and Keep All takes the whole bar.
+            if !allKept {
+                Button {
+                    apply(group, keeping: keepers.intersection(members))
+                } label: {
+                    Text(keepCount == 0 ? "Keep None & \(then)" : "Keep \(keepCount) & \(then)")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.red)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
         }
         .controlSize(.large)
         .padding(.horizontal)
         .padding(.bottom, 8)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: allKept)
     }
 
     // MARK: Menus
@@ -332,7 +335,9 @@ struct SimilarReviewView: View {
     private func load(_ group: PhotoGroup?) {
         currentID = group?.id
         guard let group else { return }
-        if let decisionID = group.decisionID,
+        if group.status == .kept {
+            keepers = Set(group.memberIDs)
+        } else if let decisionID = group.decisionID,
            let decision = model.state.decisions[decisionID],
            decision.status == .done {
             keepers = decision.keeperIDs.intersection(group.memberIDs)
@@ -347,38 +352,16 @@ struct SimilarReviewView: View {
         if keepers.contains(id) { keepers.remove(id) } else { keepers.insert(id) }
     }
 
-    private func apply(_ group: PhotoGroup) {
+    private func apply(_ group: PhotoGroup, keeping kept: Set<String>) {
         // Opened by tapping it in a list (Similar photos or checkout): save and go back.
         let revisiting = startID != nil
         history.append(group.id)
-        let kept = keepers.intersection(group.memberIDs)
-        // Keeping everything files the group under "Skipped"; don't offer it again this visit.
-        if kept.count == group.memberIDs.count { skippedHere.insert(group.id) }
         model.applyGroup(group, keepers: kept)
         if revisiting {
             _ = model.path.popLast()
             return
         }
-        load(nextToReview(after: group.id))
-    }
-
-    private func skip(_ group: PhotoGroup) {
-        let revisiting = startID != nil
-        history.append(group.id)
-        skippedHere.insert(group.id)
-        model.skipGroup(group)
-        if revisiting {
-            _ = model.path.popLast()
-            return
-        }
-        load(nextToReview(after: group.id))
-    }
-
-    /// The model offers skipped groups again once nothing else is left. One skipped on
-    /// this visit isn't shown a second time: that's the end ("All caught up").
-    private func nextToReview(after id: String?) -> PhotoGroup? {
-        guard let next = model.nextGroup(after: id) else { return nil }
-        return next.status == .skipped && skippedHere.contains(next.id) ? nil : next
+        load(model.nextGroup(after: group.id))
     }
 
     private func goBack() {
@@ -534,8 +517,8 @@ private struct ReviewProgressText: View {
     let group: PhotoGroup
 
     var body: some View {
-        if group.status == .skipped {
-            Text("Skipped earlier")
+        if group.status == .kept {
+            Text("Kept earlier")
         } else {
             Text("\(model.reviewCount(inMonthOf: group.date)) left this month · \(model.reviewGroupCount) to review in total")
         }
@@ -555,11 +538,19 @@ struct SimilarListView: View {
 
     var body: some View {
         let review = model.groups.filter { $0.status == .toReview }
-        let skipped = model.groups.filter { $0.status == .skipped }
+        let kept = model.groups.filter { $0.status == .kept }
         List {
-            if !skipped.isEmpty {
-                CollapsibleSection(title: "Skipped", count: skipped.count) {
-                    ForEach(skipped) { row($0) }
+            if !kept.isEmpty {
+                CollapsibleSection(title: "Kept", count: kept.count) {
+                    ForEach(kept) { group in
+                        row(group)
+                            .swipeActions {
+                                if let decisionID = group.decisionID {
+                                    Button("Review Again") { model.undoDecision(decisionID) }
+                                        .tint(.orange)
+                                }
+                            }
+                    }
                 }
             }
             ForEach(byMonth(review), id: \.start) { month in
@@ -570,7 +561,7 @@ struct SimilarListView: View {
         }
         .listStyle(.plain)
         .overlay {
-            if review.isEmpty && skipped.isEmpty {
+            if review.isEmpty && kept.isEmpty {
                 ContentUnavailableView(
                     "Nothing to review",
                     systemImage: "square.on.square",
@@ -585,7 +576,7 @@ struct SimilarListView: View {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            .disabled(review.isEmpty && skipped.isEmpty)
+            .disabled(review.isEmpty)
             .padding()
             .background(.bar)
         }
@@ -643,7 +634,9 @@ struct SimilarListView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(group.date.formatted(date: .abbreviated, time: .shortened))
                         .font(.subheadline)
-                    Text("\(Format.plural(group.memberIDs.count, "photo")) · ~\(Format.bytes(bytes))")
+                    Text(group.status == .kept
+                         ? Format.plural(group.memberIDs.count, "photo")
+                         : "\(Format.plural(group.memberIDs.count, "photo")) · ~\(Format.bytes(bytes))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .monospacedDigit()

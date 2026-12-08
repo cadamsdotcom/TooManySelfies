@@ -20,7 +20,7 @@ final class AppModel {
 
     // Summaries for Home
     private(set) var reviewGroupCount = 0
-    private(set) var skippedGroupCount = 0
+    private(set) var keptGroupCount = 0
     private(set) var reclaimableBytes: Int64 = 0
     private(set) var largeCount = 0
     private(set) var largeBytes: Int64 = 0
@@ -407,11 +407,10 @@ final class AppModel {
         let best = ids.indices.last { scores[$0] >= top - Self.bestTieTolerance }.map { ids[$0] } ?? ids[0]
         let decisionID = ids.lazy.compactMap { self.state.assetDecision[$0] }.first
         var status = decisionID.flatMap { state.decisions[$0]?.status } ?? .toReview
-        // "Keep All" deletes nothing, so the group counts as skipped: it's listed under
-        // "Skipped" and can be reopened. One with deletions is in the delete list instead.
+        // Decisions saved before "kept" existed: done with nothing to delete is kept.
         if status == .done, let keepers = decisionID.flatMap({ state.decisions[$0]?.keeperIDs }),
            keepers.isSuperset(of: ids) {
-            status = .skipped
+            status = .kept
         }
         return PhotoGroup(
             id: ids[0],
@@ -441,16 +440,9 @@ final class AppModel {
         )
     }
 
-    /// Next group to review: unreviewed groups newest first, then skipped ones.
+    /// Next group to review, newest first. Kept groups aren't offered again.
     func nextGroup(after currentID: String?) -> PhotoGroup? {
-        if let g = groups.first(where: { $0.status == .toReview && $0.id != currentID }) { return g }
-        let skipped = groups.filter { $0.status == .skipped }
-        guard !skipped.isEmpty else { return nil }
-        if let currentID, let idx = skipped.firstIndex(where: { $0.id == currentID }) {
-            let next = skipped[(idx + 1) % skipped.count]
-            return next.id == currentID ? nil : next
-        }
-        return skipped.first
+        groups.first { $0.status == .toReview && $0.id != currentID }
     }
 
     func reviewMonths() -> [(start: Date, count: Int)] {
@@ -477,11 +469,14 @@ final class AppModel {
 
     // MARK: - Decisions & cart
 
+    /// Saves what to keep in a group; the rest go on the delete list. Keeping every
+    /// photo files the group under "Kept".
     func applyGroup(_ group: PhotoGroup, keepers: Set<String>) {
         let decisionID = group.decisionID ?? UUID().uuidString
+        let status: GroupStatus = keepers.isSuperset(of: group.memberIDs) ? .kept : .done
         updateState { s in
             s.decisions[decisionID] = GroupDecision(
-                id: decisionID, status: .done, keeperIDs: keepers,
+                id: decisionID, status: status, keeperIDs: keepers,
                 memberIDs: Set(group.memberIDs), decidedAt: Date()
             )
             for id in group.memberIDs { s.assetDecision[id] = decisionID }
@@ -490,19 +485,6 @@ final class AppModel {
                 s.cart.removeAll { $0.assetID == id }
                 s.cart.append(CartItem(assetID: id, source: .similar, decisionID: decisionID, addedAt: Date()))
             }
-        }
-        regroup()
-    }
-
-    func skipGroup(_ group: PhotoGroup) {
-        let decisionID = group.decisionID ?? UUID().uuidString
-        updateState { s in
-            s.cart.removeAll { $0.decisionID == decisionID }
-            s.decisions[decisionID] = GroupDecision(
-                id: decisionID, status: .skipped, keeperIDs: [],
-                memberIDs: Set(group.memberIDs), decidedAt: Date()
-            )
-            for id in group.memberIDs { s.assetDecision[id] = decisionID }
         }
         regroup()
     }
@@ -717,7 +699,7 @@ final class AppModel {
     func refreshSummaries() {
         let review = groups.filter { $0.status == .toReview }
         reviewGroupCount = review.count
-        skippedGroupCount = groups.filter { $0.status == .skipped }.count
+        keptGroupCount = groups.filter { $0.status == .kept }.count
         reclaimableBytes = review.reduce(Int64(0)) { sum, g in
             let keep = defaultKeepers(g)
             return sum + g.memberIDs.filter { !keep.contains($0) }.reduce(Int64(0)) { $0 + size($1) }
@@ -762,7 +744,7 @@ final class AppModel {
             if let eta = scan.eta { text += " · ~\(Format.eta(eta))" }
             return text
         case .complete:
-            // "found" counts every group, including ones already decided or skipped.
+            // "found" counts every group, including ones already decided or kept.
             return scanJustCompleted
                 ? "✓ Scan complete · \(Format.plural(groups.count, "group")) found · \(Format.number(reviewGroupCount)) to review"
                 : nil

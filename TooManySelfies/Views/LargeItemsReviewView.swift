@@ -30,7 +30,7 @@ struct LargeItemsReviewView: View {
                         ZoomablePhoto(asset: asset)
                             .frame(maxHeight: .infinity)
                     }
-                    // Laid out like the similar review's Skip / Keep & Next bar.
+                    // Laid out like the similar review's Keep All / Keep N & Next bar.
                     // Nothing is deleted here: "Mark" only adds it to the Review & Delete list.
                     HStack(spacing: 12) {
                         Button("Keep") { decide(id, delete: false) }
