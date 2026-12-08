@@ -3,12 +3,12 @@ import SwiftUI
 
 /// The app's look, in one place.
 enum Theme {
-    /// The icon's gradient, narrowed to its middle so the shift across a button is gentle
-    /// (the icon runs from #FF9A5A to #FF3D7F). Only ever a filled surface (the main button on a screen, scan
+    /// The orange end of the icon's gradient, with a gentle shift across a button. It stops
+    /// well short of the icon's pink (#FF3D7F), which is too close to the delete red. Only ever a filled surface (the main button on a screen, scan
     /// progress), never text or small icons: its ends are close to the orange, pink and red
     /// that mean warning, favorite and delete.
     static let coral = LinearGradient(
-        colors: [Color(red: 1, green: 0.514, blue: 0.392), Color(red: 1, green: 0.333, blue: 0.463)],
+        colors: [Color(red: 1, green: 0.627, blue: 0.361), Color(red: 1, green: 0.486, blue: 0.376)],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
     static let buttonRadius: CGFloat = 14
