@@ -136,7 +136,7 @@ struct HomeView: View {
             NavigationLink(value: Route.large) {
                 Text("Review").frame(maxWidth: .infinity)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.borderedProminent)
             .disabled(!model.indexReady || model.scan.phase == .measuring)
         }
     }
