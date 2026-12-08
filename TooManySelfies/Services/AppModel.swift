@@ -406,7 +406,13 @@ final class AppModel {
         let top = scores.max() ?? 0
         let best = ids.indices.last { scores[$0] >= top - Self.bestTieTolerance }.map { ids[$0] } ?? ids[0]
         let decisionID = ids.lazy.compactMap { self.state.assetDecision[$0] }.first
-        let status = decisionID.flatMap { state.decisions[$0]?.status } ?? .toReview
+        var status = decisionID.flatMap { state.decisions[$0]?.status } ?? .toReview
+        // "Keep All" deletes nothing, so the group counts as skipped: it's listed under
+        // "Skipped" and can be reopened. One with deletions is in the delete list instead.
+        if status == .done, let keepers = decisionID.flatMap({ state.decisions[$0]?.keeperIDs }),
+           keepers.isSuperset(of: ids) {
+            status = .skipped
+        }
         return PhotoGroup(
             id: ids[0],
             memberIDs: ids,
