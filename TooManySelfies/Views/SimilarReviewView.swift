@@ -367,7 +367,9 @@ private struct BestExplainer: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(isBest ? "Why this one is Best" : "Why this one isn't Best")
                 .font(.headline)
-            Text(summary(this: this, other: other, isBest: isBest))
+            Text(summary(this: this, other: other, isBest: isBest, tiedWith: scores.filter {
+                $0.key != id && abs($0.value.total - this.total) <= AppModel.bestTieTolerance
+            }.count))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -453,15 +455,18 @@ private struct BestExplainer: View {
     }
 
     /// One sentence on the biggest difference between the winner and the loser.
-    private func summary(this: ScoreBreakdown, other: ScoreBreakdown?, isBest: Bool) -> String {
+    /// `tiedWith`: how many other photos score the same as this one (within the tie tolerance).
+    private func summary(this: ScoreBreakdown, other: ScoreBreakdown?, isBest: Bool, tiedWith: Int) -> String {
         guard this.analyzed else { return "This photo hasn't been analyzed yet, so it can't be Best." }
         guard let other else { return "It's the only photo that could be scored." }
         let winner = isBest ? this : other
         let loser = isBest ? other : this
         if abs(winner.total - loser.total) <= AppModel.bestTieTolerance {
-            return isBest
-                ? "It's tied with the next one; it was picked as the later photo."
-                : "It's tied with Best; Best was picked as the later photo."
+            // Ties go to the most recent photo, so Best's ties are all earlier photos.
+            guard isBest else { return "It's tied with Best, which was picked as the later photo." }
+            return tiedWith > 1
+                ? "It's tied with \(tiedWith) earlier photos; the latest is picked as Best."
+                : "It's tied with an earlier photo; the later one is picked as Best."
         }
         let reasons: [(String, Float)] = [
             ("better-captured faces", winner.facePoints - loser.facePoints),
