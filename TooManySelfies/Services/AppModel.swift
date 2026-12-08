@@ -745,7 +745,10 @@ final class AppModel {
             if let eta = scan.eta { text += " · ~\(Format.eta(eta))" }
             return text
         case .complete:
-            return scanJustCompleted ? "✓ Scan complete · \(Format.plural(groups.count, "group")) found" : nil
+            // "found" counts every group, including ones already decided or skipped.
+            return scanJustCompleted
+                ? "✓ Scan complete · \(Format.plural(groups.count, "group")) found · \(Format.number(reviewGroupCount)) to review"
+                : nil
         }
     }
 
