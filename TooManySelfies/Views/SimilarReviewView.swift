@@ -51,6 +51,7 @@ struct SimilarReviewView: View {
     private func content(_ group: PhotoGroup) -> some View {
         let members = group.memberIDs
         let dates = members.map { model.info($0)?.date ?? group.date }
+        let favorites = Set(members.filter { model.asset($0)?.isFavorite == true })
         let current = selection.flatMap { members.contains($0) ? $0 : nil } ?? group.suggestedKeeperID
 
         VStack(spacing: 0) {
@@ -89,6 +90,7 @@ struct SimilarReviewView: View {
                 dates: dates,
                 selection: $selection,
                 keepers: keepers,
+                favorites: favorites,
                 place: place
             )
             .padding(.top, 8)
@@ -103,6 +105,7 @@ struct SimilarReviewView: View {
                 dates: dates,
                 selection: $selection,
                 keepers: keepers,
+                favorites: favorites,
                 suggested: group.suggestedKeeperID
             )
             .id(group.id)
@@ -141,6 +144,9 @@ struct SimilarReviewView: View {
             .popover(isPresented: $showScore) {
                 BestExplainer(group: group, id: id)
                     .presentationCompactAdaptation(.popover)
+            }
+            if model.asset(id)?.isFavorite == true {
+                Badge(text: "Favorite", systemImage: "heart.fill", color: .pink)
             }
             if model.record(id)?.eyesClosed == true {
                 Badge(text: "Eyes closed?", systemImage: "eye.slash", color: .orange)
@@ -541,6 +547,7 @@ struct ThumbStrip: View {
     let dates: [Date]
     @Binding var selection: String?
     let keepers: Set<String>
+    let favorites: Set<String>
     let suggested: String
 
     @Environment(AppModel.self) private var model
@@ -607,6 +614,16 @@ struct ThumbStrip: View {
                         .padding(2)
                 }
             }
+            .overlay(alignment: .bottomTrailing) {
+                if favorites.contains(id) {
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: 9))
+                        .foregroundStyle(.white)
+                        .shadow(radius: 1)
+                        .padding(3)
+                        .accessibilityLabel("Favorite")
+                }
+            }
             .overlay(alignment: .bottomLeading) {
                 if id == suggested {
                     Image(systemName: "star.fill")
@@ -633,6 +650,7 @@ struct GroupTimeline: View {
     let dates: [Date]
     @Binding var selection: String?
     let keepers: Set<String>
+    var favorites: Set<String> = []
     var place: String?
 
     private let inset: CGFloat = 8
@@ -643,6 +661,7 @@ struct GroupTimeline: View {
         let span = max(end.timeIntervalSince(start), 0.001)
         let selectedIndex = selection.flatMap { ids.firstIndex(of: $0) } ?? 0
         let selectedDate = dates.indices.contains(selectedIndex) ? dates[selectedIndex] : start
+        let selectedIsFavorite = ids.indices.contains(selectedIndex) && favorites.contains(ids[selectedIndex])
 
         // Least to most specific, top to bottom: place, date, time, timeline.
         VStack(spacing: 2) {
@@ -680,14 +699,25 @@ struct GroupTimeline: View {
                     ForEach(ids.indices, id: \.self) { i in
                         let isSelected = i == selectedIndex
                         let x = inset + CGFloat(dates[i].timeIntervalSince(start) / span) * width
-                        Circle()
-                            .fill(keepers.contains(ids[i]) ? Color.green : Color.red.opacity(0.7))
-                            .frame(width: isSelected ? 12 : 7, height: isSelected ? 12 : 7)
-                            .overlay {
-                                if isSelected { Circle().stroke(Color.primary, lineWidth: 2) }
+                        let color = keepers.contains(ids[i]) ? Color.green : Color.red.opacity(0.7)
+                        Group {
+                            if favorites.contains(ids[i]) {
+                                // Favorites are hearts instead of dots, still colored keep/delete.
+                                Image(systemName: "heart.fill")
+                                    .font(.system(size: isSelected ? 14 : 10))
+                                    .foregroundStyle(color)
+                                    .shadow(color: isSelected ? .primary : .clear, radius: 0.5)
+                            } else {
+                                Circle()
+                                    .fill(color)
+                                    .frame(width: isSelected ? 12 : 7, height: isSelected ? 12 : 7)
+                                    .overlay {
+                                        if isSelected { Circle().stroke(Color.primary, lineWidth: 2) }
+                                    }
                             }
-                            .position(x: x, y: midY)
-                            .zIndex(isSelected ? 1 : 0)
+                        }
+                        .position(x: x, y: midY)
+                        .zIndex(isSelected || favorites.contains(ids[i]) ? 1 : 0)
                     }
                 }
                 .frame(width: geo.size.width, height: geo.size.height)
@@ -709,7 +739,7 @@ struct GroupTimeline: View {
         }
         .padding(.horizontal)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Timeline: photo \(selectedIndex + 1) of \(ids.count)\(place.map { ", \($0)" } ?? "")")
+        .accessibilityLabel("Timeline: photo \(selectedIndex + 1) of \(ids.count)\(selectedIsFavorite ? ", favorite" : "")\(place.map { ", \($0)" } ?? "")")
     }
 }
 
