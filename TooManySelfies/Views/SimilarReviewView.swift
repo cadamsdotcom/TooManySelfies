@@ -14,6 +14,8 @@ struct SimilarReviewView: View {
     /// Bumped on each long-press, for its haptic.
     @State private var longPresses = 0
     @State private var showScore = false
+    /// The current page is zoomed in: paging is off so a drag pans the photo.
+    @State private var zoomed = false
 
     private var group: PhotoGroup? { currentID.flatMap { model.group(id: $0) } }
 
@@ -57,24 +59,35 @@ struct SimilarReviewView: View {
         VStack(spacing: 0) {
             header(group)
 
-            if let asset = model.asset(current) {
-                ZoomablePhoto(
-                    asset: asset,
-                    onTap: { toggle(current) },
-                    onLongPress: {
-                        longPresses += 1
-                        keepers = [current]
-                    },
-                    onSwipe: { step in
-                        guard let i = members.firstIndex(of: current),
-                              members.indices.contains(i + step) else { return }
-                        withAnimation(.snappy) { selection = members[i + step] }
-                    },
-                    canSwipe: { step in
-                        guard let i = members.firstIndex(of: current) else { return false }
-                        return members.indices.contains(i + step)
+            let pages = members.filter { model.asset($0) != nil }
+            if !pages.isEmpty {
+                // Paging pager: swipe for the next photo, with a bounce at the ends.
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 0) {
+                        ForEach(pages, id: \.self) { id in
+                            if let asset = model.asset(id) {
+                                ZoomablePhoto(
+                                    asset: asset,
+                                    onTap: { toggle(id) },
+                                    onLongPress: {
+                                        longPresses += 1
+                                        keepers = [id]
+                                    },
+                                    isCurrent: id == current,
+                                    onZoomChange: { if id == current { zoomed = $0 } }
+                                )
+                                .containerRelativeFrame([.horizontal, .vertical])
+                            }
+                        }
                     }
-                )
+                    .scrollTargetLayout()
+                }
+                .scrollTargetBehavior(.paging)
+                .scrollPosition(id: $selection)
+                .scrollIndicators(.hidden)
+                .scrollDisabled(zoomed)
+                .id(group.id)
+                .onChange(of: current) { zoomed = false }
                 .sensoryFeedback(.impact, trigger: longPresses)
                 // The badges and pill swallow taps, so only the photo itself toggles.
                 .overlay(alignment: .topLeading) { badges(current, group).blocksTaps() }

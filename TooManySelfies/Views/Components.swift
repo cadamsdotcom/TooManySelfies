@@ -29,27 +29,21 @@ struct AssetThumbnail: View {
 }
 
 /// Full-size photo with pinch-to-zoom and pan.
-/// Zoom is kept when the asset changes, so you can scrub a burst while zoomed on a face.
 struct ZoomablePhoto: View {
     let asset: PHAsset
     /// Taps on the picture itself (not the space around it).
     var onTap: (() -> Void)? = nil
     var onLongPress: (() -> Void)? = nil
-    /// Horizontal swipe when not zoomed in: +1 for next (swipe left), -1 for previous.
-    var onSwipe: ((Int) -> Void)? = nil
-    /// Whether there's a photo in that direction; if not, the swipe rubber-bands and bounces back.
-    var canSwipe: ((Int) -> Bool)? = nil
+    /// In a pager: whether this is the page on screen. Zoom resets when it stops being current.
+    var isCurrent = true
+    /// Called when the photo zooms in (true) or back out (false), so a pager can stop paging.
+    var onZoomChange: ((Bool) -> Void)? = nil
     @Environment(\.displayScale) private var displayScale
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var image: UIImage?
     @State private var zoom: CGFloat = 1
     @State private var baseZoom: CGFloat = 1
     @State private var offset: CGSize = .zero
     @State private var baseOffset: CGSize = .zero
-    /// How far the photo follows the finger during a swipe.
-    @State private var swipeOffset: CGFloat = 0
-    /// Where the next photo slides in from, once its preview has loaded.
-    @State private var entryOffset: CGFloat?
 
     var body: some View {
         GeometryReader { geo in
@@ -61,7 +55,6 @@ struct ZoomablePhoto: View {
                         .modifier(PhotoTaps(onTap: onTap, onLongPress: onLongPress))
                         .scaleEffect(zoom)
                         .offset(offset)
-                        .offset(x: swipeOffset)
                 } else {
                     ProgressView()
                 }
@@ -79,59 +72,28 @@ struct ZoomablePhoto: View {
                         if zoom <= 1.01 { resetZoom() }
                     }
             )
+            // Panning only while zoomed in; otherwise drags go to the enclosing pager.
             .simultaneousGesture(
                 DragGesture(minimumDistance: 10)
                     .onChanged { value in
-                        if zoom > 1 {
-                            offset = CGSize(
-                                width: baseOffset.width + value.translation.width,
-                                height: baseOffset.height + value.translation.height
-                            )
-                        } else if onSwipe != nil, abs(value.translation.width) > abs(value.translation.height) {
-                            let dx = value.translation.width
-                            let blocked = canSwipe?(dx < 0 ? 1 : -1) == false
-                            swipeOffset = blocked ? rubberBand(dx, limit: geo.size.width / 2) : dx
-                        }
+                        offset = CGSize(
+                            width: baseOffset.width + value.translation.width,
+                            height: baseOffset.height + value.translation.height
+                        )
                     }
-                    .onEnded { value in
-                        if zoom > 1 {
-                            baseOffset = offset
-                            return
-                        }
-                        guard let onSwipe else { return }
-                        let dx = value.predictedEndTranslation.width
-                        let step = dx < 0 ? 1 : -1
-                        guard abs(dx) > 80, abs(value.translation.width) > abs(value.translation.height),
-                              canSwipe?(step) != false else {
-                            withAnimation(.spring(duration: 0.35, bounce: 0.3)) { swipeOffset = 0 }
-                            return
-                        }
-                        if reduceMotion {
-                            swipeOffset = 0
-                            onSwipe(step)
-                            return
-                        }
-                        // Slide out; the next photo slides in from the other side once loaded.
-                        let width = geo.size.width
-                        withAnimation(.easeIn(duration: 0.12)) {
-                            swipeOffset = -CGFloat(step) * width
-                        } completion: {
-                            entryOffset = CGFloat(step) * width
-                            onSwipe(step)
-                        }
-                    }
+                    .onEnded { _ in baseOffset = offset },
+                including: zoom > 1 ? .all : .subviews
             )
+            .onChange(of: zoom > 1) { _, zoomedIn in onZoomChange?(zoomedIn) }
+            .onChange(of: isCurrent) { _, current in
+                if !current { resetZoom(animated: false) }
+            }
             .task(id: asset.localIdentifier) {
                 // Fast preview first, then full resolution once the user pauses on it.
                 if let quick = await ImageLoader.image(
                     for: asset, targetSize: CGSize(width: 400, height: 400), contentMode: .aspectFit
                 ), !Task.isCancelled {
                     image = quick
-                }
-                if let entry = entryOffset {
-                    entryOffset = nil
-                    swipeOffset = entry
-                    withAnimation(.snappy(duration: 0.25)) { swipeOffset = 0 }
                 }
                 try? await Task.sleep(for: .milliseconds(150))
                 if Task.isCancelled { return }
@@ -147,15 +109,8 @@ struct ZoomablePhoto: View {
         }
     }
 
-    /// Drag distance with increasing resistance, approaching `limit`.
-    private func rubberBand(_ x: CGFloat, limit: CGFloat) -> CGFloat {
-        let d = max(limit, 1)
-        let stretched = (1 - 1 / (abs(x) * 0.55 / d + 1)) * d
-        return x < 0 ? -stretched : stretched
-    }
-
-    private func resetZoom() {
-        withAnimation(.snappy) {
+    private func resetZoom(animated: Bool = true) {
+        withAnimation(animated ? .snappy : nil) {
             zoom = 1
             baseZoom = 1
             offset = .zero
