@@ -25,6 +25,8 @@ target.build_configurations.each do |c|
   s['SWIFT_VERSION'] = '5.0'
   s['SWIFT_STRICT_CONCURRENCY'] = 'minimal'
   s['CODE_SIGN_STYLE'] = 'Automatic'
+  # Not a secret (it's in every signed build). Change it to build under another account.
+  s['DEVELOPMENT_TEAM'] = 'J4NK4HMU2T'
   s['GENERATE_INFOPLIST_FILE'] = 'YES'
   s['INFOPLIST_KEY_CFBundleDisplayName'] = 'TooManySelfies'
   s['INFOPLIST_KEY_NSPhotoLibraryUsageDescription'] = 'TooManySelfies scans your library to find similar photos and large items. Your photos are analyzed on this iPhone and never uploaded.'
