@@ -458,10 +458,10 @@ private struct BestExplainer: View {
         guard let other else { return "It's the only photo that could be scored." }
         let winner = isBest ? this : other
         let loser = isBest ? other : this
-        if abs(winner.total - loser.total) < 0.01 {
+        if abs(winner.total - loser.total) <= AppModel.bestTieTolerance {
             return isBest
-                ? "It's tied with the next one; it was picked as the earlier photo."
-                : "It's tied with Best; Best was picked as the earlier photo."
+                ? "It's tied with the next one; it was picked as the later photo."
+                : "It's tied with Best; Best was picked as the later photo."
         }
         let reasons: [(String, Float)] = [
             ("better-captured faces", winner.facePoints - loser.facePoints),

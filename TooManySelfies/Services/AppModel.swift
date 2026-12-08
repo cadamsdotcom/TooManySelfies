@@ -34,6 +34,8 @@ final class AppModel {
     private(set) var download: DownloadStatus?
 
     static let largeThreshold: Int64 = 50 * 1024 * 1024
+    /// Scores this close count as a tie for Best (the explainer shows them as equal).
+    static let bestTieTolerance: Float = 0.01
 
     // MARK: Unobserved storage
 
@@ -388,8 +390,11 @@ final class AppModel {
 
     private func makeGroup(_ ids: [String]) -> PhotoGroup {
         let maxSharp = ids.compactMap { records[$0]?.sharpness }.max() ?? 0
-        // `ids` is oldest first; `<=` lets a later photo win a tie, so the most recent is Best.
-        let best = ids.max { score($0, maxSharp) <= score($1, maxSharp) } ?? ids[0]
+        // Of the photos tied for the top score (within `bestTieTolerance`), the most recent
+        // is Best. `ids` is oldest first.
+        let scores = ids.map { score($0, maxSharp) }
+        let top = scores.max() ?? 0
+        let best = ids.indices.last { scores[$0] >= top - Self.bestTieTolerance }.map { ids[$0] } ?? ids[0]
         let decisionID = ids.lazy.compactMap { self.state.assetDecision[$0] }.first
         let status = decisionID.flatMap { state.decisions[$0]?.status } ?? .toReview
         return PhotoGroup(
