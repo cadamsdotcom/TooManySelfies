@@ -533,54 +533,70 @@ struct SimilarListView: View {
     var body: some View {
         let review = model.groups.filter { $0.status == .toReview }
         let kept = model.groups.filter { $0.status == .kept }
-        List {
-            if !kept.isEmpty {
-                CollapsibleSection(title: "Kept", count: kept.count) {
-                    ForEach(kept) { group in
-                        row(group)
-                            .swipeActions {
-                                if let decisionID = group.decisionID {
-                                    Button("Review Again") { model.undoDecision(decisionID) }
-                                        .tint(.orange)
+        let months = byMonth(review)
+        ScrollViewReader { proxy in
+            List {
+                if !kept.isEmpty {
+                    CollapsibleSection(title: "Kept", count: kept.count) {
+                        ForEach(kept) { group in
+                            row(group)
+                                .swipeActions {
+                                    if let decisionID = group.decisionID {
+                                        Button("Review Again") { model.undoDecision(decisionID) }
+                                            .tint(.orange)
+                                    }
                                 }
-                            }
+                        }
+                    }
+                }
+                ForEach(months, id: \.start) { month in
+                    Section(month.start.formatted(.dateTime.month(.wide).year())) {
+                        ForEach(month.groups) { row($0) }
                     }
                 }
             }
-            ForEach(byMonth(review), id: \.start) { month in
-                Section(month.start.formatted(.dateTime.month(.wide).year())) {
-                    ForEach(month.groups) { row($0) }
+            .listStyle(.plain)
+            .overlay {
+                if review.isEmpty && kept.isEmpty {
+                    ContentUnavailableView(
+                        "Nothing to review",
+                        systemImage: "square.on.square",
+                        description: Text(model.isScanning ? "Groups will appear as the scan finds them." : "No similar photos found.")
+                    )
                 }
             }
-        }
-        .listStyle(.plain)
-        .overlay {
-            if review.isEmpty && kept.isEmpty {
-                ContentUnavailableView(
-                    "Nothing to review",
-                    systemImage: "square.on.square",
-                    description: Text(model.isScanning ? "Groups will appear as the scan finds them." : "No similar photos found.")
-                )
+            // Pinned above the list, so it stays put while scrolling.
+            .safeAreaInset(edge: .top) {
+                NavigationLink(value: Route.similar(start: nil)) {
+                    Text("Start Review").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(review.isEmpty)
+                .padding()
+                .background(.bar)
             }
-        }
-        // Pinned above the list, so it stays put while scrolling.
-        .safeAreaInset(edge: .top) {
-            NavigationLink(value: Route.similar(start: nil)) {
-                Text("Start Review").frame(maxWidth: .infinity)
+            .navigationTitle("Similar photos")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    ScanRing()
+                    // The same button as in the review; here it scrolls to the month.
+                    if months.count > 1 {
+                        Menu {
+                            ForEach(months, id: \.start) { month in
+                                Button("\(month.start.formatted(.dateTime.month(.wide).year())) · \(month.groups.count)") {
+                                    if let first = month.groups.first { proxy.scrollTo(first.id, anchor: .top) }
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "calendar")
+                        }
+                        .accessibilityLabel("Jump to Month")
+                    }
+                }
+                CartToolbarItem()
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .disabled(review.isEmpty)
-            .padding()
-            .background(.bar)
-        }
-        .navigationTitle("Similar photos")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                ScanRing()
-            }
-            CartToolbarItem()
         }
     }
 
