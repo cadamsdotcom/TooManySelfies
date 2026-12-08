@@ -4,6 +4,8 @@ import SwiftUI
 
 /// Steps through the biggest photos and videos, largest first.
 struct LargeItemsReviewView: View {
+    /// The item to show first; the rest follow largest first, wrapping round.
+    var startID: String? = nil
     @Environment(AppModel.self) private var model
     @State private var queue: [String] = []
     @State private var position = 0
@@ -75,7 +77,12 @@ struct LargeItemsReviewView: View {
         }
         .onAppear {
             guard !loaded else { return }
-            queue = model.largeQueue()
+            let all = model.largeQueue()
+            if let startID, let i = all.firstIndex(of: startID) {
+                queue = Array(all[i...] + all[..<i])
+            } else {
+                queue = all
+            }
             loaded = true
         }
     }
@@ -120,6 +127,83 @@ struct LargeItemsReviewView: View {
         guard let last = history.popLast() else { return }
         model.undoLarge(last)
         position = max(0, position - 1)
+    }
+}
+
+/// Every item over 50 MB, largest first, before stepping through them one at a time.
+struct LargeItemsListView: View {
+    @Environment(AppModel.self) private var model
+    @State private var items: [String] = []
+
+    var body: some View {
+        List(items, id: \.self) { id in
+            row(id)
+        }
+        .listStyle(.plain)
+        .overlay {
+            if items.isEmpty {
+                ContentUnavailableView("Nothing to review", systemImage: "externaldrive",
+                                       description: Text("No items over 50 MB left to review."))
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            NavigationLink(value: Route.large(start: nil)) {
+                Text("Start Review").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(items.isEmpty)
+            .padding()
+            .background(.bar)
+        }
+        .navigationTitle("Large items")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { CartButton() }
+        }
+        // largeCount changes whenever an item is kept, deleted or undone, or the library changes.
+        .onAppear { items = model.largeQueue() }
+        .onChange(of: model.largeCount) { items = model.largeQueue() }
+    }
+
+    private func row(_ id: String) -> some View {
+        let info = model.info(id)
+        var parts: [String] = []
+        if let info {
+            if info.date != .distantPast {
+                parts.append(info.date.formatted(date: .abbreviated, time: .omitted))
+            }
+            parts.append(info.isVideo ? "Video · \(Format.duration(info.duration))" : "\(info.pixelWidth)×\(info.pixelHeight)")
+        }
+        return NavigationLink(value: Route.large(start: id)) {
+            HStack(spacing: 12) {
+                AssetThumbnail(asset: model.asset(id), size: 56)
+                    .frame(width: 56, height: 56)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .overlay(alignment: .bottomLeading) {
+                        if info?.isVideo == true {
+                            Image(systemName: "video.fill")
+                                .font(.system(size: 10))
+                                .foregroundStyle(.white)
+                                .shadow(radius: 1)
+                                .padding(4)
+                        }
+                    }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Format.bytes(model.size(id), estimated: model.isSizeEstimated(id)))
+                        .font(.headline)
+                        .monospacedDigit()
+                    Text(parts.joined(separator: " · "))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if info?.isShared == true {
+                        Label("Shared Library", systemImage: "person.2")
+                            .font(.caption2)
+                            .foregroundStyle(.orange)
+                    }
+                }
+            }
+        }
     }
 }
 

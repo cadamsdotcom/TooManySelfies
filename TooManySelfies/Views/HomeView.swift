@@ -68,7 +68,7 @@ struct HomeView: View {
                 }
             }
             iCloudRow
-            NavigationLink(value: Route.similar) {
+            NavigationLink(value: Route.similarList) {
                 Text("Review").frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
@@ -133,7 +133,7 @@ struct HomeView: View {
             systemImage: "externaldrive",
             subtitle: largeSubtitle
         ) {
-            NavigationLink(value: Route.large) {
+            NavigationLink(value: Route.largeList) {
                 Text("Review").frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)

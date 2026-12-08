@@ -12,8 +12,10 @@ struct RootView: View {
                     HomeView()
                         .navigationDestination(for: Route.self) { route in
                             switch route {
-                            case .similar: SimilarReviewView()
-                            case .large: LargeItemsReviewView()
+                            case .similarList: SimilarListView()
+                            case .largeList: LargeItemsListView()
+                            case .similar(let start): SimilarReviewView(startID: start)
+                            case .large(let start): LargeItemsReviewView(startID: start)
                             case .checkout: CheckoutView()
                             case .done: DoneView()
                             }

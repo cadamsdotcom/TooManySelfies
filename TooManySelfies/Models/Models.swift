@@ -104,7 +104,11 @@ struct DeletionResult: Equatable {
 }
 
 enum Route: Hashable {
-    case similar, large, checkout, done
+    /// Lists shown before reviewing.
+    case similarList, largeList
+    /// Step-by-step review, starting at the given group or item (nil: the first one).
+    case similar(start: String?), large(start: String?)
+    case checkout, done
 }
 
 extension AppState {

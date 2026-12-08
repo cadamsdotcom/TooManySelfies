@@ -2,6 +2,8 @@ import SwiftUI
 
 /// Steps through similar-photo groups one at a time.
 struct SimilarReviewView: View {
+    /// The group to show first; nil starts at the next one to review.
+    var startID: String? = nil
     @Environment(AppModel.self) private var model
     @State private var currentID: String?
     @State private var history: [String] = []
@@ -32,7 +34,7 @@ struct SimilarReviewView: View {
         .onAppear {
             guard !started else { return }
             started = true
-            load(model.nextGroup(after: nil))
+            load(startID.flatMap { model.group(id: $0) } ?? model.nextGroup(after: nil))
         }
         .onChange(of: model.groups) {
             // New groups found by the scan while we were "caught up".
@@ -253,6 +255,107 @@ struct SimilarReviewView: View {
             if let group = model.group(id: previous) {
                 load(group)
                 return
+            }
+        }
+    }
+}
+
+/// Every similar-photo group, by month, before stepping through them one at a time.
+struct SimilarListView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let review = model.groups.filter { $0.status == .toReview }
+        let skipped = model.groups.filter { $0.status == .skipped }
+        List {
+            ForEach(byMonth(review), id: \.start) { month in
+                Section(month.start.formatted(.dateTime.month(.wide).year())) {
+                    ForEach(month.groups) { row($0) }
+                }
+            }
+            if !skipped.isEmpty {
+                Section("Skipped") {
+                    ForEach(skipped) { row($0) }
+                }
+            }
+        }
+        .overlay {
+            if review.isEmpty && skipped.isEmpty {
+                ContentUnavailableView(
+                    "Nothing to review",
+                    systemImage: "square.on.square",
+                    description: Text(model.isScanning ? "Groups will appear as the scan finds them." : "No similar photos found.")
+                )
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            NavigationLink(value: Route.similar(start: nil)) {
+                Text("Start Review").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(review.isEmpty && skipped.isEmpty)
+            .padding()
+            .background(.bar)
+        }
+        .navigationTitle("Similar photos")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                ScanRing()
+                CartButton()
+            }
+        }
+    }
+
+    /// Groups split by month, keeping their order (newest first).
+    private func byMonth(_ groups: [PhotoGroup]) -> [(start: Date, groups: [PhotoGroup])] {
+        let calendar = Calendar.current
+        var result: [(start: Date, groups: [PhotoGroup])] = []
+        for group in groups {
+            let month = calendar.dateInterval(of: .month, for: group.date)?.start ?? group.date
+            if result.last?.start == month {
+                result[result.count - 1].groups.append(group)
+            } else {
+                result.append((start: month, groups: [group]))
+            }
+        }
+        return result
+    }
+
+    private func row(_ group: PhotoGroup) -> some View {
+        let shown = Array(group.memberIDs.prefix(3))
+        let extra = group.memberIDs.count - shown.count
+        let bytes = group.memberIDs
+            .filter { $0 != group.suggestedKeeperID }
+            .reduce(Int64(0)) { $0 + model.size($1) }
+        return NavigationLink(value: Route.similar(start: group.id)) {
+            HStack(spacing: 12) {
+                HStack(spacing: 2) {
+                    ForEach(shown, id: \.self) { id in
+                        AssetThumbnail(asset: model.asset(id), size: 48)
+                            .frame(width: 48, height: 48)
+                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                    }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if extra > 0 {
+                        Text("+\(extra)")
+                            .font(.caption2.bold())
+                            .padding(.horizontal, 4)
+                            .background(.black.opacity(0.6), in: Capsule())
+                            .foregroundStyle(.white)
+                            .padding(3)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(group.date.formatted(date: .abbreviated, time: .shortened))
+                        .font(.subheadline)
+                    Text("\(Format.plural(group.memberIDs.count, "photo")) · ~\(Format.bytes(bytes))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
             }
         }
     }
