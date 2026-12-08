@@ -558,6 +558,9 @@ struct SimilarListView: View {
             .listStyle(.plain)
             // With several months the scrubber stands in for the scroll indicator.
             .scrollIndicators(months.count > 1 ? .hidden : .automatic)
+            // A list still coasting from a flick ignores a jump. Turning scrolling off
+            // stops the coast; the scrubber does this once a drag on it changes month.
+            .scrollDisabled(scrub.jumping)
             .onScrollGeometryChange(for: Double.self) { geometry in
                 let range = geometry.contentSize.height + geometry.contentInsets.top
                     + geometry.contentInsets.bottom - geometry.containerSize.height
@@ -579,7 +582,15 @@ struct SimilarListView: View {
                             }
                         },
                         state: scrub,
-                        jump: { proxy.scrollTo($0, anchor: .top) }
+                        jump: { id in
+                            if scrub.jumping {
+                                proxy.scrollTo(id, anchor: .top)
+                            } else {
+                                scrub.jumping = true
+                                // After the list has taken in that scrolling is off.
+                                DispatchQueue.main.async { proxy.scrollTo(id, anchor: .top) }
+                            }
+                        }
                     )
                 }
             }
@@ -690,6 +701,9 @@ final class ScrubState {
     var fraction: Double?
     var visible = false
     var dragging = false
+    /// A drag on the scrubber has changed month: the list's own scrolling is off until
+    /// the drag ends.
+    var jumping = false
     @ObservationIgnored private var hide: Task<Void, Never>?
 
     func scrollPhaseChanged(moving: Bool) {
@@ -729,6 +743,8 @@ private struct MonthScrubber: View {
     let jump: (String) -> Void
 
     @State private var dragFraction: Double = 0
+    /// Where the handle was when it was grabbed.
+    @State private var grabFraction: Double = 0
     /// The month under the handle while dragging.
     @State private var month: Date?
     private let handleHeight: CGFloat = 44
@@ -774,10 +790,16 @@ private struct MonthScrubber: View {
         DragGesture(minimumDistance: 0, coordinateSpace: .named("monthScrubber"))
             .onChanged { value in
                 if !state.dragging {
+                    // Grabbing changes nothing by itself: a list still coasting keeps going,
+                    // and the bubble names the month the handle is already at.
                     state.cancelHide()
+                    grabFraction = state.fraction ?? 0
+                    dragFraction = grabFraction
+                    month = month(at: grabFraction)?.start
                     state.dragging = true
+                    return
                 }
-                dragFraction = min(1, max(0, (value.location.y - handleHeight / 2) / travel))
+                dragFraction = min(1, max(0, grabFraction + value.translation.height / travel))
                 // One jump per month, not per point of movement: the list can keep up.
                 if let target = month(at: dragFraction), target.start != month {
                     month = target.start
@@ -786,6 +808,7 @@ private struct MonthScrubber: View {
             }
             .onEnded { _ in
                 state.dragging = false
+                state.jumping = false
                 month = nil
                 state.hideSoon()
             }
