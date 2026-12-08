@@ -7,7 +7,8 @@ struct CheckoutView: View {
     @Environment(AppModel.self) private var model
     @State private var working = false
     @State private var confirmClear = false
-    @State private var showError = false
+    /// Why the last deletion failed, for the alert.
+    @State private var failure: String?
     // Unchecked rows are tracked (not checked ones), so anything new defaults to checked.
     @State private var uncheckedDecisions: Set<String> = []
     @State private var uncheckedLarge: Set<String> = []
@@ -99,10 +100,10 @@ struct CheckoutView: View {
         } message: {
             Text("Groups go back to “to review”. Nothing is deleted.")
         }
-        .alert("Nothing was deleted", isPresented: $showError) {
+        .alert("Couldn’t delete", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("The deletion was cancelled. Your cart is unchanged.")
+            Text("\(failure ?? "") Nothing was deleted.")
         }
     }
 
@@ -234,12 +235,13 @@ struct CheckoutView: View {
     private func proceed(_ ids: [String]) {
         working = true
         Task {
-            let ok = await model.checkout(ids)
+            let outcome = await model.checkout(ids)
             working = false
-            if ok {
-                model.path = [.done]
-            } else {
-                showError = true
+            switch outcome {
+            case .deleted: model.path = [.done]
+            // They said no at the iOS prompt; nothing to tell them.
+            case .cancelled: break
+            case .failed(let reason): failure = reason
             }
         }
     }
@@ -383,7 +385,7 @@ struct DoneView: View {
             if let result = model.lastDeletion {
                 Text("\(Format.plural(result.count, "item")) moved to Recently Deleted")
                     .font(.title2.bold())
-                Text("\(Format.bytes(result.bytes)) will be freed when Recently Deleted is emptied: after 30 days, or right away if you empty it in Photos.")
+                Text("\(Format.bytes(result.bytes, estimated: result.estimated)) will be freed when Recently Deleted is emptied: after 30 days, or right away if you empty it in Photos.")
                     .foregroundStyle(.secondary)
             }
             Spacer()

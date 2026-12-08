@@ -130,6 +130,15 @@ struct DownloadStatus: Equatable {
 struct DeletionResult: Equatable {
     var count: Int
     var bytes: Int64
+    /// Some of the sizes are estimates.
+    var estimated = false
+}
+
+enum CheckoutOutcome {
+    case deleted
+    /// The user said no at the iOS prompt.
+    case cancelled
+    case failed(String)
 }
 
 enum Route: Hashable {

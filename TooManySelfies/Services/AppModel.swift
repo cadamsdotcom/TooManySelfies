@@ -607,34 +607,36 @@ final class AppModel {
 
     /// Deletes the given cart items (all of them if nil) in one batch; the rest stay in
     /// the cart. iOS asks the user to confirm; deleted items go to Recently Deleted.
-    /// Returns false if nothing was deleted.
-    func checkout(_ only: [String]? = nil) async -> Bool {
+    func checkout(_ only: [String]? = nil) async -> CheckoutOutcome {
         let inCart = Set(state.cart.map(\.assetID))
         let ids = only.map { $0.filter(inCart.contains) } ?? Array(inCart)
-        guard !ids.isEmpty else { return false }
+        guard !ids.isEmpty else { return .cancelled }
         let toDelete = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil)
         do {
             try await PHPhotoLibrary.shared().performChanges {
                 PHAssetChangeRequest.deleteAssets(toDelete)
             }
         } catch {
-            return false
+            if (error as? PHPhotosError)?.code == .userCancelled { return .cancelled }
+            return .failed(error.localizedDescription)
         }
 
         var stillThere = Set<String>()
         PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil)
             .enumerateObjects { asset, _, _ in stillThere.insert(asset.localIdentifier) }
         let deleted = Set(ids.filter { !stillThere.contains($0) })
-        guard !deleted.isEmpty else { return false }
+        guard !deleted.isEmpty else { return .failed("Photos reported no error, but the items are still in your library.") }
 
         let bytes = deleted.reduce(Int64(0)) { $0 + size($1) }
+        lastDeletion = DeletionResult(
+            count: deleted.count, bytes: bytes, estimated: deleted.contains { isSizeEstimated($0) }
+        )
         updateState { s in s.cart.removeAll { deleted.contains($0.assetID) } }
-        lastDeletion = DeletionResult(count: deleted.count, bytes: bytes)
-
-        // Re-index so groups reflect the deletion.
+        // Totals are right straight away; the re-index then drops the deleted photos from groups.
+        refreshSummaries()
         stopScan()
         startScan()
-        return true
+        return .deleted
     }
 
     // MARK: - iCloud downloads
