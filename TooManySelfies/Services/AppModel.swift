@@ -493,9 +493,11 @@ final class AppModel {
     func largeQueue() -> [String] {
         let inCart = Set(state.cart.map(\.assetID))
         return sizes
-            .filter { index.info[$0.key] != nil && !state.keptLarge.contains($0.key) && !inCart.contains($0.key) }
+            .filter {
+                abs($0.value) >= Self.largeThreshold && index.info[$0.key] != nil
+                    && !state.keptLarge.contains($0.key) && !inCart.contains($0.key)
+            }
             .sorted { abs($0.value) > abs($1.value) }
-            .prefix(2000)
             .map(\.key)
     }
 

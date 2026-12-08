@@ -57,6 +57,11 @@ struct LargeItemsReviewView: View {
                         .tint(.red)
                     }
                 }
+            } else {
+                // Must always have content: `.onAppear` on a `Group` is applied to its
+                // children, so with nothing inside it would never fire and the queue
+                // would never load.
+                ProgressView()
             }
         }
         .navigationTitle("Large items")
