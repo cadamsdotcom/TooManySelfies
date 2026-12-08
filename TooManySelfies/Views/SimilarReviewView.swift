@@ -461,6 +461,7 @@ struct SimilarListView: View {
                 }
             }
         }
+        .listStyle(.plain)
         .overlay {
             if review.isEmpty && skipped.isEmpty {
                 ContentUnavailableView(

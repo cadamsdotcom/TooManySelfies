@@ -90,6 +90,7 @@ struct CheckoutView: View {
                         }
                     }
                 }
+                .listStyle(.plain)
                 .safeAreaInset(edge: .bottom) { proceedBar(count: cart.count) }
             }
         }
