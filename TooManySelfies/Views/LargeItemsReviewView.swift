@@ -14,7 +14,8 @@ struct LargeItemsReviewView: View {
     @State private var loaded = false
     @State private var place: String?
 
-    private var currentID: String? { position < queue.count ? queue[position] : nil }
+    /// The next item in the queue that still exists (one may have been deleted elsewhere).
+    private var currentID: String? { queue.dropFirst(position).first { model.asset($0) != nil } }
 
     var body: some View {
         Group {
@@ -29,7 +30,7 @@ struct LargeItemsReviewView: View {
                         ZoomablePhoto(asset: asset)
                             .frame(maxHeight: .infinity)
                     }
-                    // Laid out like the similar review's Skip / Mark & Next bar.
+                    // Laid out like the similar review's Skip / Keep & Next bar.
                     // Nothing is deleted here: "Mark" only adds it to the Review & Delete list.
                     HStack(spacing: 12) {
                         Button("Keep") { decide(id, delete: false) }
@@ -115,7 +116,7 @@ struct LargeItemsReviewView: View {
             Text(kind)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Text("Item \(position + 1) of \(queue.count)")
+            Text("Item \((queue.firstIndex(of: id) ?? position) + 1) of \(queue.count)")
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
                 .monospacedDigit()
@@ -134,13 +135,13 @@ struct LargeItemsReviewView: View {
             return
         }
         history.append(id)
-        position += 1
+        position = (queue.firstIndex(of: id) ?? position) + 1
     }
 
     private func undo() {
         guard let last = history.popLast() else { return }
         model.undoLarge(last)
-        position = max(0, position - 1)
+        position = queue.firstIndex(of: last) ?? max(0, position - 1)
     }
 }
 

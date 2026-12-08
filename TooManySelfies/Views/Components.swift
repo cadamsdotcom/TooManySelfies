@@ -40,6 +40,8 @@ struct ZoomablePhoto: View {
     var onZoomChange: ((Bool) -> Void)? = nil
     @Environment(\.displayScale) private var displayScale
     @State private var image: UIImage?
+    /// Loading finished with nothing to show (deleted, or iCloud unreachable).
+    @State private var failed = false
     @State private var zoom: CGFloat = 1
     @State private var baseZoom: CGFloat = 1
     @State private var offset: CGSize = .zero
@@ -55,6 +57,10 @@ struct ZoomablePhoto: View {
                         .modifier(PhotoTaps(onTap: onTap, onLongPress: onLongPress))
                         .scaleEffect(zoom)
                         .offset(offset)
+                } else if failed {
+                    Label("Couldn’t load photo", systemImage: "photo.badge.exclamationmark")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 } else {
                     ProgressView()
                 }
@@ -90,6 +96,7 @@ struct ZoomablePhoto: View {
                 if !current { resetZoom(animated: false) }
             }
             .task(id: asset.localIdentifier) {
+                failed = false
                 // Fast preview first, then full resolution once the user pauses on it.
                 if let quick = await ImageLoader.image(
                     for: asset, targetSize: CGSize(width: 400, height: 400), contentMode: .aspectFit
@@ -102,9 +109,12 @@ struct ZoomablePhoto: View {
                     width: geo.size.width * displayScale * 2,
                     height: geo.size.height * displayScale * 2
                 )
-                if let full = await ImageLoader.image(for: asset, targetSize: target, contentMode: .aspectFit),
-                   !Task.isCancelled {
+                let full = await ImageLoader.image(for: asset, targetSize: target, contentMode: .aspectFit)
+                if Task.isCancelled { return }
+                if let full {
                     image = full
+                } else if image == nil {
+                    failed = true
                 }
             }
         }

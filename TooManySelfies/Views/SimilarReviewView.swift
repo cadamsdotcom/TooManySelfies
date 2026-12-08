@@ -198,9 +198,6 @@ struct SimilarReviewView: View {
             if model.isBlurry(id, in: group) {
                 Badge(text: "Blurry", systemImage: "camera.filters", color: .orange)
             }
-            if let quality = model.record(id)?.faceQuality {
-                Badge(text: "Face \(Int((quality * 100).rounded()))", systemImage: "face.smiling")
-            }
         }
         .padding(10)
     }
@@ -710,7 +707,8 @@ struct ThumbStrip: View {
     private func thumb(_ id: String) -> some View {
         let isSelected = id == selection
         let keep = keepers.contains(id)
-        return AssetThumbnail(asset: model.asset(id), size: itemWidth)
+        // Loaded at the longer side, or landscape photos come out soft.
+        return AssetThumbnail(asset: model.asset(id), size: 56)
             .frame(width: itemWidth, height: 56)
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .opacity(keep ? 1 : 0.45)
