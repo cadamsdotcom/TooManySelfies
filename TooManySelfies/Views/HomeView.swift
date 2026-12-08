@@ -57,7 +57,7 @@ struct HomeView: View {
             if let status = model.scanStatusText, status != similarSubtitle {
                 VStack(alignment: .leading, spacing: 6) {
                     if model.isScanning, model.scan.phase == .analyzing || model.scan.phase == .measuring {
-                        ProgressView(value: model.scan.fraction)
+                        ProgressView(value: model.scan.fraction).tint(Theme.coral)
                     }
                     HStack {
                         Text(status)
@@ -76,7 +76,7 @@ struct HomeView: View {
             NavigationLink(value: Route.similarList) {
                 Text("Review").frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.action)
             .disabled(!model.libraryLoaded || model.reviewGroupCount + model.keptGroupCount == 0)
         }
     }
@@ -87,7 +87,7 @@ struct HomeView: View {
     private var iCloudRow: some View {
         if let download = model.download {
             VStack(alignment: .leading, spacing: 6) {
-                ProgressView(value: download.fraction)
+                ProgressView(value: download.fraction).tint(Theme.coral)
                 HStack {
                     Label(
                         "Downloading from iCloud… \(Format.number(download.done)) of \(Format.number(download.total))",
@@ -157,7 +157,7 @@ struct HomeView: View {
             NavigationLink(value: Route.largeList) {
                 Text("Review").frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.action)
             .disabled(!model.libraryLoaded || model.largeCount + model.keptLargeCount == 0)
         }
     }
@@ -187,8 +187,7 @@ struct HomeView: View {
             NavigationLink(value: Route.checkout) {
                 Text("Review & Delete").frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.red)
+            .buttonStyle(.action)
             .disabled(!model.libraryLoaded)
             Text("Items go to Recently Deleted and can be recovered for 30 days.")
                 .font(.caption)
@@ -248,7 +247,7 @@ private struct Card<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Image(systemName: systemImage).foregroundStyle(.tint)
+                Image(systemName: systemImage).foregroundStyle(.secondary)
                 Text(title).font(.headline)
             }
             VStack(alignment: .leading, spacing: 2) {

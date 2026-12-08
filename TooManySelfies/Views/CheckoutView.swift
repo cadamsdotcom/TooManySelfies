@@ -223,9 +223,7 @@ struct CheckoutView: View {
                 }
                 .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.red)
-            .controlSize(.large)
+            .buttonStyle(.action(.destructive))
             .disabled(working || selected.isEmpty)
             Text("Items go to Recently Deleted and can be recovered for 30 days.")
                 .font(.caption2)
@@ -410,8 +408,7 @@ struct DoneView: View {
             } label: {
                 Text("Back to Home").frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
+            .buttonStyle(.action)
         }
         .multilineTextAlignment(.center)
         .padding(24)

@@ -34,16 +34,14 @@ struct LargeItemsReviewView: View {
                     // Nothing is deleted here: "Mark" only adds it to the Review & Delete list.
                     HStack(spacing: 12) {
                         Button("Keep") { decide(id, delete: false) }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.action(.quiet))
                         Button {
                             decide(id, delete: true)
                         } label: {
                             Text("Mark For Deletion").frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.red)
+                        .buttonStyle(.action(.destructive))
                     }
-                    .controlSize(.large)
                     .padding(.horizontal)
                     .padding(.bottom, 8)
                 }
@@ -53,8 +51,7 @@ struct LargeItemsReviewView: View {
                         NavigationLink(value: Route.checkout) {
                             Text("Review & Delete \(Format.plural(model.cartCount, "item"))")
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.red)
+                        .buttonStyle(.action)
                     }
                 }
             } else {
@@ -185,8 +182,7 @@ struct LargeItemsListView: View {
             NavigationLink(value: Route.large(start: nil)) {
                 Text("Start Review").frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
+            .buttonStyle(.action)
             .disabled(items.isEmpty)
             .padding()
             .background(.bar)

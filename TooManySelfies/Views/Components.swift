@@ -1,6 +1,72 @@
 import Photos
 import SwiftUI
 
+/// The app's look, in one place.
+enum Theme {
+    /// The icon's gradient. Only ever a filled surface (the main button on a screen, scan
+    /// progress), never text or small icons: its ends are close to the orange, pink and red
+    /// that mean warning, favorite and delete.
+    static let coral = LinearGradient(
+        colors: [Color(red: 1, green: 0.604, blue: 0.353), Color(red: 1, green: 0.239, blue: 0.498)],
+        startPoint: .topLeading, endPoint: .bottomTrailing
+    )
+    static let buttonRadius: CGFloat = 14
+}
+
+/// The app's action buttons: one shape, three meanings.
+struct ActionButtonStyle: ButtonStyle {
+    enum Kind {
+        /// The way forward on this screen. Goes somewhere or starts something.
+        case primary
+        /// This tap marks photos for deletion, or deletes them.
+        case destructive
+        /// Keeps things as they are.
+        case quiet
+    }
+
+    var kind: Kind = .primary
+
+    func makeBody(configuration: Configuration) -> some View {
+        Face(kind: kind, label: configuration.label, pressed: configuration.isPressed)
+    }
+
+    // A view of its own so it can read whether the button is enabled.
+    private struct Face: View {
+        let kind: Kind
+        let label: ButtonStyleConfiguration.Label
+        let pressed: Bool
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
+            label
+                .font(.body.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .padding(.horizontal, 18)
+                .frame(minHeight: 50)
+                // Black, not white: white is hard to read on the orange end of the gradient.
+                .foregroundStyle(kind == .primary ? Color.black : Color.white)
+                .background(fill, in: shape)
+                .contentShape(shape)
+                .opacity(isEnabled ? (pressed ? 0.7 : 1) : 0.4)
+        }
+
+        private var fill: AnyShapeStyle {
+            switch kind {
+            case .primary: AnyShapeStyle(Theme.coral)
+            case .destructive: AnyShapeStyle(Color.red)
+            case .quiet: AnyShapeStyle(Color(uiColor: .tertiarySystemFill))
+            }
+        }
+    }
+}
+
+extension ButtonStyle where Self == ActionButtonStyle {
+    static var action: ActionButtonStyle { ActionButtonStyle() }
+    static func action(_ kind: ActionButtonStyle.Kind) -> ActionButtonStyle { ActionButtonStyle(kind: kind) }
+}
+
 /// Square-ish thumbnail for an asset.
 struct AssetThumbnail: View {
     let asset: PHAsset?
@@ -255,7 +321,7 @@ struct ScanRing: View {
                         Circle().stroke(Color.secondary.opacity(0.3), lineWidth: 3)
                         Circle()
                             .trim(from: 0, to: model.scan.fraction)
-                            .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                            .stroke(Theme.coral, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                             .rotationEffect(.degrees(-90))
                     }
                 }

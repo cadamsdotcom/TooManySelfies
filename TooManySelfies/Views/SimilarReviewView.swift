@@ -263,7 +263,7 @@ struct SimilarReviewView: View {
             } label: {
                 Text("Keep All").frame(maxWidth: allKept ? .infinity : nil)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.action(.quiet))
             // With every photo kept the two buttons would do the same thing, so the
             // second one slides away and Keep All takes the whole bar.
             if !allKept {
@@ -273,12 +273,10 @@ struct SimilarReviewView: View {
                     Text(keepCount == 0 ? "Keep None & \(then)" : "Keep \(keepCount) & \(then)")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.red)
+                .buttonStyle(.action(.destructive))
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
-        .controlSize(.large)
         .padding(.horizontal)
         .padding(.bottom, 8)
         .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: allKept)
@@ -313,8 +311,7 @@ struct SimilarReviewView: View {
                 NavigationLink(value: Route.checkout) {
                     Text("Review & Delete \(Format.plural(model.cartCount, "item"))")
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.red)
+                .buttonStyle(.action)
             }
             if !history.isEmpty {
                 Button("Undo", systemImage: "arrow.uturn.backward") { undo() }
@@ -600,8 +597,7 @@ struct SimilarListView: View {
                 NavigationLink(value: Route.similar(start: nil)) {
                     Text("Start Review").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+                .buttonStyle(.action)
                 .disabled(review.isEmpty)
                 .padding()
                 .background(.bar)

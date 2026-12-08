@@ -38,7 +38,7 @@ struct WelcomeView: View {
             Spacer()
             Image(systemName: "photo.stack")
                 .font(.system(size: 64))
-                .foregroundStyle(.tint)
+                .foregroundStyle(Theme.coral)
             Text("TooManySelfies")
                 .font(.largeTitle.bold())
             Text("Too many selfies? Keep the best one, clear out the rest, and find your biggest videos.\nPhotos are analyzed on your iPhone and never uploaded.")
@@ -50,8 +50,7 @@ struct WelcomeView: View {
             } label: {
                 Text("Allow Photo Access").frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
+            .buttonStyle(.action)
             Text("Choose “Allow Full Access” so the whole library can be scanned.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -78,7 +77,7 @@ struct AccessDeniedView: View {
                         UIApplication.shared.open(url)
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.action)
             }
         }
     }
