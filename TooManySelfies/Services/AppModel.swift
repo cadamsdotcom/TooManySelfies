@@ -26,6 +26,7 @@ final class AppModel {
     private(set) var largeBytes: Int64 = 0
     private(set) var cartBytes: Int64 = 0
     private(set) var cartEstimatedCount = 0
+    private(set) var cartSizesPending = false
     private(set) var cartSharedCount = 0
     private(set) var cartFavoriteCount = 0
     private(set) var largeHasEstimates = false
@@ -101,6 +102,11 @@ final class AppModel {
     }
 
     var cartCount: Int { state.cart.count }
+    /// True until every cart item's file size is known, so the total isn't shown as a partial sum.
+    var cartSizeLoading: Bool { !indexReady || cartSizesPending }
+    var cartSizeText: String {
+        cartSizeLoading ? "Loading size…" : Format.bytes(cartBytes, estimated: cartEstimatedCount > 0)
+    }
     func isInCart(_ id: String) -> Bool { state.cart.contains { $0.assetID == id } }
 
     // MARK: - Scanning
@@ -689,6 +695,7 @@ final class AppModel {
         largeHasEstimates = estimates
         cartBytes = state.cart.reduce(Int64(0)) { $0 + size($1.assetID) }
         cartEstimatedCount = state.cart.filter { isSizeEstimated($0.assetID) }.count
+        cartSizesPending = state.cart.contains { sizes[$0.assetID] == nil && index.info[$0.assetID] != nil }
         cartSharedCount = state.cart.filter { index.info[$0.assetID]?.isShared == true }.count
         cartFavoriteCount = state.cart.filter { isFavorite($0.assetID) }.count
     }

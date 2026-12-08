@@ -23,13 +23,13 @@ struct CheckoutView: View {
                 List {
                     Section {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("\(Format.plural(cart.count, "item")) · \(Format.bytes(model.cartBytes, estimated: model.cartEstimatedCount > 0))")
+                            Text("\(Format.plural(cart.count, "item")) · \(model.cartSizeText)")
                                 .font(.title3.bold())
                                 .monospacedDigit()
                             Text(summaryLine(groups: decisionIDs.count, large: large.count))
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
-                            if model.cartEstimatedCount > 0 {
+                            if model.cartEstimatedCount > 0 && !model.cartSizeLoading {
                                 Text("\(Format.plural(model.cartEstimatedCount, "size")) estimated (originals in iCloud).")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
@@ -123,7 +123,9 @@ struct CheckoutView: View {
                     if working {
                         ProgressView().tint(.white)
                     } else {
-                        Text("Delete \(Format.plural(count, "item")) (\(Format.bytes(model.cartBytes, estimated: model.cartEstimatedCount > 0)))")
+                        Text(model.cartSizeLoading
+                            ? "Delete \(Format.plural(count, "item"))"
+                            : "Delete \(Format.plural(count, "item")) (\(model.cartSizeText))")
                     }
                 }
                 .frame(maxWidth: .infinity)

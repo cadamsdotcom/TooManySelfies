@@ -151,7 +151,7 @@ struct HomeView: View {
         Card(
             title: "Ready to delete",
             systemImage: "trash",
-            subtitle: "\(Format.plural(model.cartCount, "item")) · \(Format.bytes(model.cartBytes, estimated: model.cartEstimatedCount > 0))"
+            subtitle: "\(Format.plural(model.cartCount, "item")) · \(model.cartSizeText)"
         ) {
             NavigationLink(value: Route.checkout) {
                 Text("Check Out").frame(maxWidth: .infinity)
