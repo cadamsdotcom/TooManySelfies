@@ -304,14 +304,25 @@ struct SimilarReviewView: View {
     }
 
     private func apply(_ group: PhotoGroup) {
+        // An already-decided group (opened from checkout): save and go back.
+        let revisiting = group.status == .done
         history.append(group.id)
         model.applyGroup(group, keepers: keepers.intersection(group.memberIDs))
+        if revisiting {
+            _ = model.path.popLast()
+            return
+        }
         load(model.nextGroup(after: group.id))
     }
 
     private func skip(_ group: PhotoGroup) {
+        let revisiting = group.status == .done
         history.append(group.id)
         model.skipGroup(group)
+        if revisiting {
+            _ = model.path.popLast()
+            return
+        }
         load(model.nextGroup(after: group.id))
     }
 

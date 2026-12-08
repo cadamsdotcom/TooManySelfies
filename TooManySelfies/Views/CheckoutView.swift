@@ -39,7 +39,13 @@ struct CheckoutView: View {
                                 checkRow(checked: !uncheckedDecisions.contains(decisionID)) {
                                     uncheckedDecisions.formSymmetricDifference([decisionID])
                                 } content: {
-                                    CheckoutGroupRow(decisionID: decisionID)
+                                    if let groupID = model.groupID(forDecision: decisionID) {
+                                        NavigationLink(value: Route.similar(start: groupID)) {
+                                            CheckoutGroupRow(decisionID: decisionID)
+                                        }
+                                    } else {
+                                        CheckoutGroupRow(decisionID: decisionID)
+                                    }
                                 }
                                 .swipeActions {
                                     Button("Undo Group") { model.undoDecision(decisionID) }
@@ -55,7 +61,9 @@ struct CheckoutView: View {
                                 checkRow(checked: !uncheckedLarge.contains(item.assetID)) {
                                     uncheckedLarge.formSymmetricDifference([item.assetID])
                                 } content: {
-                                    LargeItemRow(assetID: item.assetID)
+                                    NavigationLink(value: Route.large(start: item.assetID)) {
+                                        LargeItemRow(assetID: item.assetID)
+                                    }
                                 }
                                 .swipeActions {
                                     Button("Keep") { model.undoLarge(item.assetID) }
@@ -161,7 +169,7 @@ struct CheckoutView: View {
                 }
                 .padding(.top, 2)
             }
-            Text("Only checked items are deleted; unchecked ones stay here for later. Long-press a photo to preview it or keep it instead. Swipe a row to undo it.")
+            Text("Only checked items are deleted; unchecked ones stay here for later. Tap a row to review it again. Swipe a row to undo it.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .padding(.top, 4)
@@ -282,16 +290,6 @@ private struct CheckoutGroupRow: View {
                                         .padding(3)
                                 }
                             }
-                            .contextMenu {
-                                if inCart {
-                                    Button("Keep This Photo Instead", systemImage: "checkmark") {
-                                        model.removeFromCart(id)
-                                    }
-                                }
-                            } preview: {
-                                AssetThumbnail(asset: model.asset(id), size: 320)
-                                    .frame(width: 320, height: 320)
-                            }
                     }
                 }
             }
@@ -340,12 +338,6 @@ private struct LargeItemRow: View {
                         .foregroundStyle(.secondary)
                 }
             }
-        }
-        .contextMenu {
-            Button("Keep This Item Instead", systemImage: "checkmark") { model.undoLarge(assetID) }
-        } preview: {
-            AssetThumbnail(asset: model.asset(assetID), size: 320)
-                .frame(width: 320, height: 320)
         }
     }
 }

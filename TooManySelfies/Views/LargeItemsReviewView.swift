@@ -12,6 +12,8 @@ struct LargeItemsReviewView: View {
     @State private var history: [String] = []
     @State private var loaded = false
     @State private var place: String?
+    /// An already-decided item opened to reconsider; deciding it goes back.
+    @State private var revisiting: String?
 
     private var currentID: String? { position < queue.count ? queue[position] : nil }
 
@@ -81,9 +83,11 @@ struct LargeItemsReviewView: View {
             let all = model.largeQueue()
             if let startID, let i = all.firstIndex(of: startID) {
                 queue = Array(all[i...] + all[..<i])
-            } else if let startID, model.state.keptLarge.contains(startID) {
-                // A kept item opened from the list: show it first so it can be reconsidered.
+            } else if let startID, model.state.keptLarge.contains(startID) || model.isInCart(startID) {
+                // A kept item (from the list) or one in the cart (from checkout): show it
+                // first so it can be reconsidered; deciding it goes back.
                 queue = [startID] + all
+                revisiting = startID
             } else {
                 queue = all
             }
@@ -136,6 +140,10 @@ struct LargeItemsReviewView: View {
 
     private func decide(_ id: String, delete: Bool) {
         model.markLarge(id, delete: delete)
+        if id == revisiting {
+            _ = model.path.popLast()
+            return
+        }
         history.append(id)
         position += 1
     }

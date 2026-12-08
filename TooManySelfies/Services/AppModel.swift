@@ -85,6 +85,7 @@ final class AppModel {
     func size(_ id: String) -> Int64 { abs(sizes[id] ?? 0) }
     func isSizeEstimated(_ id: String) -> Bool { (sizes[id] ?? 0) < 0 }
     func group(id: String) -> PhotoGroup? { groups.first { $0.id == id } }
+    func groupID(forDecision decisionID: String) -> String? { groups.first { $0.decisionID == decisionID }?.id }
 
     func isFavorite(_ id: String) -> Bool { index.assets[id]?.isFavorite == true }
 
@@ -555,6 +556,7 @@ final class AppModel {
                 }
             } else {
                 s.keptLarge.insert(id)
+                s.cart.removeAll { $0.assetID == id && $0.source == .large }
             }
         }
         refreshSummaries()
