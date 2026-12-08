@@ -34,7 +34,7 @@ struct ZoomablePhoto: View {
     let asset: PHAsset
     /// Taps on the picture itself (not the space around it).
     var onTap: (() -> Void)? = nil
-    var onDoubleTap: (() -> Void)? = nil
+    var onLongPress: (() -> Void)? = nil
     @Environment(\.displayScale) private var displayScale
     @State private var image: UIImage?
     @State private var zoom: CGFloat = 1
@@ -49,7 +49,7 @@ struct ZoomablePhoto: View {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFit()
-                        .modifier(PhotoTaps(onTap: onTap, onDoubleTap: onDoubleTap))
+                        .modifier(PhotoTaps(onTap: onTap, onLongPress: onLongPress))
                         .scaleEffect(zoom)
                         .offset(offset)
                 } else {
@@ -111,21 +111,19 @@ struct ZoomablePhoto: View {
     }
 }
 
-/// Single and double tap without the usual wait: the single tap fires at once
-/// (rather than after the double-tap timeout), and the double tap fires as well
-/// on the second tap. Callers make the double tap win.
+/// Tap and long-press on the picture. A quick tap fires as soon as the finger lifts.
 private struct PhotoTaps: ViewModifier {
     let onTap: (() -> Void)?
-    let onDoubleTap: (() -> Void)?
+    let onLongPress: (() -> Void)?
 
     func body(content: Content) -> some View {
-        if onTap == nil && onDoubleTap == nil {
+        if onTap == nil && onLongPress == nil {
             content
         } else {
             content
                 .contentShape(Rectangle())
-                .onTapGesture(count: 2) { onDoubleTap?() }
-                .simultaneousGesture(TapGesture().onEnded { onTap?() })
+                .onTapGesture { onTap?() }
+                .onLongPressGesture(minimumDuration: 0.4) { onLongPress?() }
         }
     }
 }

@@ -11,8 +11,8 @@ struct SimilarReviewView: View {
     @State private var keepers: Set<String> = []
     @State private var started = false
     @State private var place: String?
-    /// When the last double tap landed, so the single taps that are part of it are ignored.
-    @State private var lastDoubleTap = Date.distantPast
+    /// Bumped on each long-press, for its haptic.
+    @State private var longPresses = 0
 
     private var group: PhotoGroup? { currentID.flatMap { model.group(id: $0) } }
 
@@ -58,15 +58,13 @@ struct SimilarReviewView: View {
             if let asset = model.asset(current) {
                 ZoomablePhoto(
                     asset: asset,
-                    onTap: {
-                        guard Date().timeIntervalSince(lastDoubleTap) > 0.4 else { return }
-                        toggle(current)
-                    },
-                    onDoubleTap: {
-                        lastDoubleTap = Date()
+                    onTap: { toggle(current) },
+                    onLongPress: {
+                        longPresses += 1
                         keepers = [current]
                     }
                 )
+                .sensoryFeedback(.impact, trigger: longPresses)
                 // The badges and pill swallow taps, so only the photo itself toggles.
                 .overlay(alignment: .topLeading) { badges(current, group).blocksTaps() }
                 .overlay(alignment: .bottom) { keepPill(current).blocksTaps() }
@@ -75,7 +73,7 @@ struct SimilarReviewView: View {
                 Spacer()
             }
 
-            Text("Tap photo to keep/delete · Double-tap to keep only this one")
+            Text("Tap photo to keep/delete · Long-press to keep only this one")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .padding(.top, 6)
