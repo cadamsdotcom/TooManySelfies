@@ -154,9 +154,10 @@ enum ImageLoader {
         }
     }
 
-    static func playerItem(for asset: PHAsset) async -> AVPlayerItem? {
+    /// With `allowNetwork` false, returns nil for a video that isn't on the device.
+    static func playerItem(for asset: PHAsset, allowNetwork: Bool = true) async -> AVPlayerItem? {
         let options = PHVideoRequestOptions()
-        options.isNetworkAccessAllowed = true
+        options.isNetworkAccessAllowed = allowNetwork
         options.deliveryMode = .automatic
         let gate = ResumeOnce<AVPlayerItem?>(fallback: nil)
         return await withCheckedContinuation { continuation in
