@@ -553,12 +553,12 @@ struct SimilarListView: View {
     var body: some View {
         let review = model.groups.filter { $0.status == .toReview }
         let skipped = model.groups.filter { $0.status == .skipped }
-        // Decided groups, "Keep All" ones included, so a decision can be looked at again.
-        let reviewed = model.groups.filter { $0.status == .done }
+        // "Keep All" groups, as "Kept" is for large items; otherwise they'd have no way back.
+        let kept = model.keptGroups
         List {
-            if !reviewed.isEmpty {
-                CollapsibleSection(title: "Reviewed", count: reviewed.count) {
-                    ForEach(reviewed) { group in
+            if !kept.isEmpty {
+                CollapsibleSection(title: "Kept", count: kept.count) {
+                    ForEach(kept) { group in
                         row(group)
                             .swipeActions {
                                 if let decisionID = group.decisionID {
@@ -582,7 +582,7 @@ struct SimilarListView: View {
         }
         .listStyle(.plain)
         .overlay {
-            if review.isEmpty && skipped.isEmpty && reviewed.isEmpty {
+            if review.isEmpty && skipped.isEmpty && kept.isEmpty {
                 ContentUnavailableView(
                     "Nothing to review",
                     systemImage: "square.on.square",
@@ -630,9 +630,8 @@ struct SimilarListView: View {
         let shown = Array(group.memberIDs.prefix(3))
         let extra = group.memberIDs.count - shown.count
         let detail: String
-        if group.status == .done, let decision = group.decisionID.flatMap({ model.state.decisions[$0] }) {
-            let kept = decision.keeperIDs.intersection(group.memberIDs).count
-            detail = "Keeping \(kept) of \(group.memberIDs.count)"
+        if group.status == .done {
+            detail = Format.plural(group.memberIDs.count, "photo")
         } else {
             let keep = model.defaultKeepers(group)
             let bytes = group.memberIDs
