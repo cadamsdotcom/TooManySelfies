@@ -74,7 +74,7 @@ struct CheckoutView: View {
                                     }
                                 }
                                 .swipeActions {
-                                    Button("Keep") { model.undoLarge(item.assetID) }
+                                    Button("Keep") { model.markLarge(item.assetID, delete: false) }
                                         .tint(.green)
                                 }
                             }
