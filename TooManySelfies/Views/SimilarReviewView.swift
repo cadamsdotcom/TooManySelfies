@@ -529,6 +529,9 @@ private extension View {
 /// Every similar-photo group, by month, before stepping through them one at a time.
 struct SimilarListView: View {
     @Environment(AppModel.self) private var model
+    /// Scroll position for the month scrubber. Read only by the scrubber, so scrolling
+    /// doesn't redraw the list.
+    @State private var scrub = ScrubState()
 
     var body: some View {
         let review = model.groups.filter { $0.status == .toReview }
@@ -556,6 +559,33 @@ struct SimilarListView: View {
                 }
             }
             .listStyle(.plain)
+            // With several months the scrubber stands in for the scroll indicator.
+            .scrollIndicators(months.count > 1 ? .hidden : .automatic)
+            .onScrollGeometryChange(for: Double.self) { geometry in
+                let range = geometry.contentSize.height + geometry.contentInsets.top
+                    + geometry.contentInsets.bottom - geometry.containerSize.height
+                guard range > 1 else { return -1 }
+                let fraction = (geometry.contentOffset.y + geometry.contentInsets.top) / range
+                return (min(1, max(0, fraction)) * 200).rounded() / 200
+            } action: { _, fraction in
+                scrub.fraction = fraction < 0 ? nil : fraction
+            }
+            .onScrollPhaseChange { _, phase in
+                scrub.scrollPhaseChanged(moving: phase != .idle)
+            }
+            .overlay {
+                if months.count > 1 {
+                    MonthScrubber(
+                        months: months.compactMap { month in
+                            month.groups.first.map {
+                                MonthScrubber.Month(start: month.start, firstID: $0.id, count: month.groups.count)
+                            }
+                        },
+                        state: scrub,
+                        jump: { proxy.scrollTo($0, anchor: .top) }
+                    )
+                }
+            }
             .overlay {
                 if review.isEmpty && kept.isEmpty {
                     ContentUnavailableView(
@@ -653,6 +683,128 @@ struct SimilarListView: View {
                 }
             }
         }
+    }
+}
+
+/// Where the Similar photos list is scrolled to, and whether its scrubber is showing.
+@MainActor
+@Observable
+final class ScrubState {
+    /// How far down the list is, 0...1; nil when everything fits on screen.
+    var fraction: Double?
+    var visible = false
+    var dragging = false
+    @ObservationIgnored private var hide: Task<Void, Never>?
+
+    func scrollPhaseChanged(moving: Bool) {
+        if moving {
+            hide?.cancel()
+            visible = true
+        } else {
+            hideSoon()
+        }
+    }
+
+    func cancelHide() { hide?.cancel() }
+
+    /// Stays a moment after the list stops, so there's time to grab it.
+    func hideSoon() {
+        hide?.cancel()
+        hide = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled, let self, !self.dragging else { return }
+            self.visible = false
+        }
+    }
+}
+
+/// A handle on the list's right edge that appears while scrolling and shows how far down
+/// the list is. Grab it and a bubble names the month; drag to jump from month to month.
+private struct MonthScrubber: View {
+    struct Month: Equatable {
+        let start: Date
+        /// The month's first group: where the list scrolls to.
+        let firstID: String
+        let count: Int
+    }
+
+    let months: [Month]
+    let state: ScrubState
+    let jump: (String) -> Void
+
+    @State private var dragFraction: Double = 0
+    /// The month under the handle while dragging.
+    @State private var month: Date?
+    private let handleHeight: CGFloat = 44
+
+    var body: some View {
+        GeometryReader { geo in
+            let travel = max(1, geo.size.height - handleHeight)
+            let fraction = state.dragging ? dragFraction : (state.fraction ?? 0)
+            HStack(spacing: 8) {
+                if state.dragging, let month {
+                    Text(month.formatted(.dateTime.month(.wide).year()))
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(.regularMaterial, in: Capsule())
+                        .allowsHitTesting(false)
+                }
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 28, height: handleHeight)
+                    .background(.regularMaterial, in: Capsule())
+                    // Room for a thumb to its left; the right is the screen edge.
+                    .padding(.leading, 16)
+                    .contentShape(Rectangle())
+                    .gesture(drag(travel: travel))
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.trailing, 4)
+            .offset(y: fraction * travel)
+            .opacity(state.visible && state.fraction != nil ? 1 : 0)
+            .animation(.easeOut(duration: 0.2), value: state.visible)
+            .allowsHitTesting(state.visible && state.fraction != nil)
+        }
+        .coordinateSpace(.named("monthScrubber"))
+        .padding(.vertical, 8)
+        .sensoryFeedback(.selection, trigger: month)
+        // VoiceOver has the calendar button for this.
+        .accessibilityHidden(true)
+    }
+
+    private func drag(travel: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .named("monthScrubber"))
+            .onChanged { value in
+                if !state.dragging {
+                    state.cancelHide()
+                    state.dragging = true
+                }
+                dragFraction = min(1, max(0, (value.location.y - handleHeight / 2) / travel))
+                // One jump per month, not per point of movement: the list can keep up.
+                if let target = month(at: dragFraction), target.start != month {
+                    month = target.start
+                    jump(target.firstID)
+                }
+            }
+            .onEnded { _ in
+                state.dragging = false
+                month = nil
+                state.hideSoon()
+            }
+    }
+
+    /// The month that far down the list, going by how many groups each month has.
+    private func month(at fraction: Double) -> Month? {
+        let total = months.reduce(0) { $0 + $1.count }
+        let target = fraction * Double(total)
+        var passed = 0
+        for month in months {
+            passed += month.count
+            if Double(passed) > target { return month }
+        }
+        return months.last
     }
 }
 
