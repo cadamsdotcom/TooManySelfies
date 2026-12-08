@@ -50,7 +50,8 @@ struct HomeView: View {
             systemImage: "square.on.square",
             subtitle: similarSubtitle
         ) {
-            if let status = model.scanStatusText {
+            // Skipped when it would repeat the subtitle (e.g. "Reading your library…").
+            if let status = model.scanStatusText, status != similarSubtitle {
                 VStack(alignment: .leading, spacing: 6) {
                     if model.isScanning, model.scan.phase == .analyzing || model.scan.phase == .measuring {
                         ProgressView(value: model.scan.fraction)
