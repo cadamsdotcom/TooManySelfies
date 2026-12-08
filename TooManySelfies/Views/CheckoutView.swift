@@ -42,6 +42,23 @@ struct CheckoutView: View {
                                 .font(.caption)
                                 .foregroundStyle(.orange)
                             }
+                            if model.cartFavoriteCount > 0 {
+                                HStack(alignment: .firstTextBaseline) {
+                                    Label(
+                                        "\(Format.plural(model.cartFavoriteCount, "favorite")) will be deleted.",
+                                        systemImage: "heart.fill"
+                                    )
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.pink)
+                                    Spacer()
+                                    Button("Keep \(model.cartFavoriteCount == 1 ? "It" : "Them")") {
+                                        model.keepFavoritesInCart()
+                                    }
+                                    .font(.caption.weight(.semibold))
+                                    .buttonStyle(.borderless)
+                                }
+                                .padding(.top, 2)
+                            }
                             Text("Long-press a photo to preview it or keep it instead. Swipe a row to undo it.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -172,10 +189,12 @@ private struct CheckoutGroupRow: View {
                 HStack(spacing: 6) {
                     ForEach(members, id: \.self) { id in
                         let inCart = deleting.contains(id)
+                        let favorite = model.isFavorite(id)
                         AssetThumbnail(asset: model.asset(id), size: 64)
                             .frame(width: 64, height: 64)
                             .clipShape(RoundedRectangle(cornerRadius: 8))
                             .opacity(inCart ? 1 : 0.4)
+                            .favoriteMarker(favorite, deleting: inCart)
                             .overlay(alignment: .topTrailing) {
                                 if inCart {
                                     Image(systemName: "xmark.circle.fill")
@@ -221,6 +240,7 @@ private struct LargeItemRow: View {
             AssetThumbnail(asset: model.asset(assetID), size: 56)
                 .frame(width: 56, height: 56)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
+                .favoriteMarker(model.isFavorite(assetID), deleting: true)
                 .overlay(alignment: .topLeading) {
                     if info?.isShared == true {
                         Image(systemName: "person.2.fill")
@@ -256,6 +276,27 @@ private struct LargeItemRow: View {
         } preview: {
             AssetThumbnail(asset: model.asset(assetID), size: 320)
                 .frame(width: 320, height: 320)
+        }
+    }
+}
+
+private extension View {
+    /// A heart on a favorite's thumbnail; a pink border too if it's being deleted.
+    func favoriteMarker(_ favorite: Bool, deleting: Bool) -> some View {
+        overlay {
+            if favorite && deleting {
+                RoundedRectangle(cornerRadius: 8).strokeBorder(.pink, lineWidth: 2.5)
+            }
+        }
+        .overlay(alignment: .bottomLeading) {
+            if favorite {
+                Image(systemName: "heart.fill")
+                    .font(.caption2)
+                    .foregroundStyle(.pink)
+                    .shadow(color: .black.opacity(0.4), radius: 1)
+                    .padding(4)
+                    .accessibilityLabel("Favorite")
+            }
         }
     }
 }

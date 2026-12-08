@@ -27,6 +27,7 @@ final class AppModel {
     private(set) var cartBytes: Int64 = 0
     private(set) var cartEstimatedCount = 0
     private(set) var cartSharedCount = 0
+    private(set) var cartFavoriteCount = 0
     private(set) var largeHasEstimates = false
 
     // iCloud downloads
@@ -495,6 +496,21 @@ final class AppModel {
         refreshSummaries()
     }
 
+    /// Takes every favorite out of the cart: similar-group photos become keepers,
+    /// large items are marked kept.
+    func keepFavoritesInCart() {
+        let favorites = state.cart.filter { isFavorite($0.assetID) }
+        guard !favorites.isEmpty else { return }
+        updateState { s in
+            for item in favorites {
+                s.cart.removeAll { $0.assetID == item.assetID }
+                if let d = item.decisionID { s.decisions[d]?.keeperIDs.insert(item.assetID) }
+                if item.source == .large { s.keptLarge.insert(item.assetID) }
+            }
+        }
+        refreshSummaries()
+    }
+
     func clearCart() {
         let decisionIDs = Set(state.cart.compactMap(\.decisionID))
         updateState { s in
@@ -674,6 +690,7 @@ final class AppModel {
         cartBytes = state.cart.reduce(Int64(0)) { $0 + size($1.assetID) }
         cartEstimatedCount = state.cart.filter { isSizeEstimated($0.assetID) }.count
         cartSharedCount = state.cart.filter { index.info[$0.assetID]?.isShared == true }.count
+        cartFavoriteCount = state.cart.filter { isFavorite($0.assetID) }.count
     }
 
     // MARK: - Status text
