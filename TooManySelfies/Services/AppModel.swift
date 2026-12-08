@@ -24,6 +24,7 @@ final class AppModel {
     private(set) var reclaimableBytes: Int64 = 0
     private(set) var largeCount = 0
     private(set) var largeBytes: Int64 = 0
+    private(set) var keptLargeCount = 0
     private(set) var cartBytes: Int64 = 0
     private(set) var cartEstimatedCount = 0
     private(set) var cartSizesPending = false
@@ -717,6 +718,7 @@ final class AppModel {
         }
         largeCount = count
         largeBytes = bytes
+        keptLargeCount = state.keptLarge.filter { index.info[$0] != nil }.count
         largeHasEstimates = estimates
         cartBytes = state.cart.reduce(Int64(0)) { $0 + size($1.assetID) }
         cartEstimatedCount = state.cart.filter { isSizeEstimated($0.assetID) }.count

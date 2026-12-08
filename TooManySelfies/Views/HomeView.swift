@@ -156,14 +156,16 @@ struct HomeView: View {
                 Text("Review").frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
-            .disabled(!model.libraryLoaded)
+            .disabled(!model.libraryLoaded || model.largeCount + model.keptLargeCount == 0)
         }
     }
 
     private var largeSubtitle: String {
         if !model.indexReady { return "Reading your library…" }
         if model.scan.phase == .measuring { return "Measuring file sizes…" }
-        return "\(Format.plural(model.largeCount, "item")) over 50 MB"
+        var text = "\(Format.plural(model.largeCount, "item")) over 50 MB"
+        if model.keptLargeCount > 0 { text += " · \(model.keptLargeCount) kept" }
+        return text
     }
 
     private var largeStat: String? {

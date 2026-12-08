@@ -208,7 +208,8 @@ extension CGImagePropertyOrientation {
 
 enum Format {
     static func bytes(_ count: Int64, estimated: Bool = false) -> String {
-        (estimated ? "≈ " : "") + ByteCountFormatter.string(fromByteCount: count, countStyle: .file)
+        // "~" everywhere a size is approximate: estimates here, projections on Home.
+        (estimated ? "~" : "") + ByteCountFormatter.string(fromByteCount: count, countStyle: .file)
     }
 
     static func number(_ n: Int) -> String {

@@ -199,6 +199,30 @@ extension View {
     }
 }
 
+/// The end of a review queue.
+struct AllDone<Actions: View>: View {
+    /// A line under the title, when there's something to add.
+    var detail: String? = nil
+    @ViewBuilder var actions: Actions
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "party.popper")
+                .font(.system(size: 64))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text("That’s everything!").font(.title2.bold())
+            if let detail {
+                Text(detail).foregroundStyle(.secondary)
+            }
+            actions
+        }
+        .multilineTextAlignment(.center)
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
 struct Badge: View {
     let text: String
     let systemImage: String

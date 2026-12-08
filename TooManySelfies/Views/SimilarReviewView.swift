@@ -284,7 +284,7 @@ struct SimilarReviewView: View {
 
     private var moreMenu: some View {
         Menu {
-            Button("Previous Group", systemImage: "arrow.uturn.backward") { goBack() }
+            Button("Undo", systemImage: "arrow.uturn.backward") { undo() }
                 .disabled(history.isEmpty)
             let months = model.reviewMonths()
             if !months.isEmpty {
@@ -306,15 +306,7 @@ struct SimilarReviewView: View {
     // MARK: Caught up
 
     private var caughtUp: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "checkmark.circle")
-                .font(.system(size: 56))
-                .foregroundStyle(.green)
-            Text("All caught up").font(.title2.bold())
-            if model.isScanning {
-                Text("More groups will appear as the scan continues.")
-                    .foregroundStyle(.secondary)
-            }
+        AllDone(detail: model.isScanning ? "More groups will appear as the scan continues." : nil) {
             if model.cartCount > 0 {
                 NavigationLink(value: Route.checkout) {
                     Text("Review & Delete \(Format.plural(model.cartCount, "item"))")
@@ -323,11 +315,9 @@ struct SimilarReviewView: View {
                 .tint(.red)
             }
             if !history.isEmpty {
-                Button("Previous Group") { goBack() }
+                Button("Undo", systemImage: "arrow.uturn.backward") { undo() }
             }
         }
-        .multilineTextAlignment(.center)
-        .padding()
     }
 
     // MARK: Actions
@@ -364,12 +354,14 @@ struct SimilarReviewView: View {
         load(model.nextGroup(after: group.id))
     }
 
-    private func goBack() {
+    /// Back to the last group decided here, with that decision reversed (as Undo does
+    /// for large items).
+    private func undo() {
         while let previous = history.popLast() {
-            if let group = model.group(id: previous) {
-                load(group)
-                return
-            }
+            guard let decided = model.group(id: previous) else { continue }
+            if let decisionID = decided.decisionID { model.undoDecision(decisionID) }
+            load(model.group(id: previous))
+            return
         }
     }
 }

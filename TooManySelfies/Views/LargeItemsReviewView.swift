@@ -48,11 +48,7 @@ struct LargeItemsReviewView: View {
                     .padding(.bottom, 8)
                 }
             } else if loaded {
-                ContentUnavailableView {
-                    Label("That's everything", systemImage: "checkmark.circle")
-                } description: {
-                    Text("You've been through all your large items.")
-                } actions: {
+                AllDone {
                     if model.cartCount > 0 {
                         NavigationLink(value: Route.checkout) {
                             Text("Review & Delete \(Format.plural(model.cartCount, "item"))")
@@ -116,7 +112,10 @@ struct LargeItemsReviewView: View {
             Text(kind)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Text("Item \((queue.firstIndex(of: id) ?? position) + 1) of \(queue.count)")
+            // A kept item is opened on its own from the list, so there's no position to show.
+            Text(model.state.keptLarge.contains(id)
+                 ? "Kept earlier"
+                 : "Item \((queue.firstIndex(of: id) ?? position) + 1) of \(queue.count)")
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
                 .monospacedDigit()
