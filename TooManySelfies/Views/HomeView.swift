@@ -206,12 +206,16 @@ struct HomeView: View {
             ) {
                 model.togglePause()
             }
+            // These two wait for the library: it's already being read, and the settings
+            // sheet would report "0 groups".
             Button("Rescan Entire Library", systemImage: "arrow.clockwise") { confirmRescan = true }
+                .disabled(!model.libraryLoaded)
             Toggle(
                 "Keep Screen Awake While Scanning",
                 isOn: Binding(get: { model.state.keepAwake }, set: { model.setKeepAwake($0) })
             )
             Button("Similarity Settings…", systemImage: "slider.horizontal.3") { showSensitivity = true }
+                .disabled(!model.libraryLoaded)
             Divider()
             Button("Clear App Data", systemImage: "xmark.bin", role: .destructive) { confirmClear = true }
         } label: {
