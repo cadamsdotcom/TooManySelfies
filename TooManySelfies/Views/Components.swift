@@ -35,12 +35,16 @@ struct ZoomablePhoto: View {
     /// Taps on the picture itself (not the space around it).
     var onTap: (() -> Void)? = nil
     var onLongPress: (() -> Void)? = nil
+    /// Horizontal swipe when not zoomed in: +1 for next (swipe left), -1 for previous.
+    var onSwipe: ((Int) -> Void)? = nil
     @Environment(\.displayScale) private var displayScale
     @State private var image: UIImage?
     @State private var zoom: CGFloat = 1
     @State private var baseZoom: CGFloat = 1
     @State private var offset: CGSize = .zero
     @State private var baseOffset: CGSize = .zero
+    /// How far the photo follows the finger during a swipe.
+    @State private var swipeOffset: CGFloat = 0
 
     var body: some View {
         GeometryReader { geo in
@@ -52,6 +56,7 @@ struct ZoomablePhoto: View {
                         .modifier(PhotoTaps(onTap: onTap, onLongPress: onLongPress))
                         .scaleEffect(zoom)
                         .offset(offset)
+                        .offset(x: swipeOffset)
                 } else {
                     ProgressView()
                 }
@@ -72,13 +77,30 @@ struct ZoomablePhoto: View {
             .simultaneousGesture(
                 DragGesture(minimumDistance: 10)
                     .onChanged { value in
-                        guard zoom > 1 else { return }
-                        offset = CGSize(
-                            width: baseOffset.width + value.translation.width,
-                            height: baseOffset.height + value.translation.height
-                        )
+                        if zoom > 1 {
+                            offset = CGSize(
+                                width: baseOffset.width + value.translation.width,
+                                height: baseOffset.height + value.translation.height
+                            )
+                        } else if onSwipe != nil, abs(value.translation.width) > abs(value.translation.height) {
+                            swipeOffset = value.translation.width * 0.6
+                        }
                     }
-                    .onEnded { _ in baseOffset = offset }
+                    .onEnded { value in
+                        if zoom > 1 {
+                            baseOffset = offset
+                            return
+                        }
+                        guard let onSwipe else { return }
+                        let dx = value.predictedEndTranslation.width
+                        if abs(dx) > 80, abs(value.translation.width) > abs(value.translation.height) {
+                            // The next photo appears in place; no slide back.
+                            swipeOffset = 0
+                            onSwipe(dx < 0 ? 1 : -1)
+                        } else {
+                            withAnimation(.snappy) { swipeOffset = 0 }
+                        }
+                    }
             )
             .task(id: asset.localIdentifier) {
                 // Fast preview first, then full resolution once the user pauses on it.

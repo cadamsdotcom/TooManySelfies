@@ -63,6 +63,11 @@ struct SimilarReviewView: View {
                     onLongPress: {
                         longPresses += 1
                         keepers = [current]
+                    },
+                    onSwipe: { step in
+                        guard let i = members.firstIndex(of: current),
+                              members.indices.contains(i + step) else { return }
+                        withAnimation(.snappy) { selection = members[i + step] }
                     }
                 )
                 .sensoryFeedback(.impact, trigger: longPresses)
@@ -74,7 +79,7 @@ struct SimilarReviewView: View {
                 Spacer()
             }
 
-            Text("Tap photo to keep/delete · Long-press to keep only this one")
+            Text("Swipe to browse · Tap to keep/delete · Hold to keep only this")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .padding(.top, 6)
