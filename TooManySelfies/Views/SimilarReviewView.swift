@@ -16,6 +16,10 @@ struct SimilarReviewView: View {
     @State private var showScore = false
     /// The current page is zoomed in: paging is off so a drag pans the photo.
     @State private var zoomed = false
+    /// The pager's own scroll position, synced with `selection` both ways.
+    /// (Two scroll views bound to one value don't reliably follow each other.)
+    @State private var pageID: String?
+    @State private var pagerUserScrolling = false
 
     private var group: PhotoGroup? { currentID.flatMap { model.group(id: $0) } }
 
@@ -83,11 +87,21 @@ struct SimilarReviewView: View {
                     .scrollTargetLayout()
                 }
                 .scrollTargetBehavior(.paging)
-                .scrollPosition(id: $selection)
+                .scrollPosition(id: $pageID)
                 .scrollIndicators(.hidden)
                 .scrollDisabled(zoomed)
                 .id(group.id)
                 .onChange(of: current) { zoomed = false }
+                .onChange(of: current, initial: true) {
+                    if pageID != current { withAnimation(.snappy) { pageID = current } }
+                }
+                // Only user scrolls feed back, not the animation from syncing to `selection`.
+                .onScrollPhaseChange { _, phase in
+                    pagerUserScrolling = phase == .interacting || phase == .decelerating
+                }
+                .onChange(of: pageID) {
+                    if pagerUserScrolling, let pageID, pageID != selection { selection = pageID }
+                }
                 .sensoryFeedback(.impact, trigger: longPresses)
                 // The badges and pill swallow taps, so only the photo itself toggles.
                 .overlay(alignment: .topLeading) { badges(current, group).blocksTaps() }
@@ -578,6 +592,9 @@ struct ThumbStrip: View {
 
     @Environment(AppModel.self) private var model
     private let itemWidth: CGFloat = 44
+    /// The strip's own scroll position, synced with `selection` both ways.
+    @State private var centeredID: String?
+    @State private var userScrolling = false
 
     var body: some View {
         GeometryReader { geo in
@@ -603,10 +620,20 @@ struct ThumbStrip: View {
                 }
                 .contentMargins(.horizontal, max(0, (geo.size.width - itemWidth) / 2), for: .scrollContent)
                 .scrollTargetBehavior(.viewAligned)
-                .scrollPosition(id: $selection, anchor: .center)
+                .scrollPosition(id: $centeredID, anchor: .center)
                 .onAppear {
                     guard let selection else { return }
                     DispatchQueue.main.async { proxy.scrollTo(selection, anchor: .center) }
+                }
+                .onChange(of: selection, initial: true) {
+                    if centeredID != selection { withAnimation(.snappy) { centeredID = selection } }
+                }
+                // Only user scrolls feed back, not the animation from syncing to `selection`.
+                .onScrollPhaseChange { _, phase in
+                    userScrolling = phase == .interacting || phase == .decelerating
+                }
+                .onChange(of: centeredID) {
+                    if userScrolling, let centeredID, centeredID != selection { selection = centeredID }
                 }
             }
         }
