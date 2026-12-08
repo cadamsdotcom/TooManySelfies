@@ -158,7 +158,7 @@ struct HomeView: View {
             }
             .buttonStyle(.borderedProminent)
             .tint(.red)
-            Text("Deleting moves items to Recently Deleted in Photos. You can recover them from there for 30 days.")
+            Text("Items go to Recently Deleted and can be recovered for 30 days.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
