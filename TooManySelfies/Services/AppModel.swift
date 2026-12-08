@@ -99,6 +99,9 @@ final class AppModel {
         return r.sharpness / group.maxSharpness < 0.35
     }
 
+    /// The library has been read and file sizes measured, so lists and totals are complete.
+    var libraryLoaded: Bool { indexReady && scan.phase != .indexing && scan.phase != .measuring }
+
     var cartCount: Int { state.cart.count }
     /// True until every cart item's file size is known, so the total isn't shown as a partial sum.
     var cartSizeLoading: Bool { !indexReady || cartSizesPending }

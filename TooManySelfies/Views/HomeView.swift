@@ -72,7 +72,7 @@ struct HomeView: View {
                 Text("Review").frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
-            .disabled(model.reviewGroupCount + model.skippedGroupCount == 0)
+            .disabled(!model.libraryLoaded || model.reviewGroupCount + model.skippedGroupCount == 0)
         }
     }
 
@@ -137,7 +137,7 @@ struct HomeView: View {
                 Text("Review").frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
-            .disabled(!model.indexReady || model.scan.phase == .measuring)
+            .disabled(!model.libraryLoaded)
         }
     }
 
@@ -158,6 +158,7 @@ struct HomeView: View {
             }
             .buttonStyle(.borderedProminent)
             .tint(.red)
+            .disabled(!model.libraryLoaded)
             Text("Items go to Recently Deleted and can be recovered for 30 days.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
