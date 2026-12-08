@@ -38,6 +38,10 @@ struct ZoomablePhoto: View {
     var isCurrent = true
     /// Called when the photo zooms in (true) or back out (false), so a pager can stop paging.
     var onZoomChange: ((Bool) -> Void)? = nil
+    /// What VoiceOver reads for the photo. With it, a double-tap does `onTap` and
+    /// `longPressActionName` appears as an action for `onLongPress`.
+    var accessibilityText: String? = nil
+    var longPressActionName: String? = nil
     @Environment(\.displayScale) private var displayScale
     @State private var image: UIImage?
     /// Loading finished with nothing to show (deleted, or iCloud unreachable).
@@ -91,6 +95,10 @@ struct ZoomablePhoto: View {
                     .onEnded { _ in baseOffset = offset },
                 including: zoom > 1 ? .all : .subviews
             )
+            .modifier(PhotoAccessibility(
+                text: accessibilityText, onTap: onTap,
+                longPressName: longPressActionName, onLongPress: onLongPress
+            ))
             .onChange(of: zoom > 1) { _, zoomedIn in onZoomChange?(zoomedIn) }
             .onChange(of: isCurrent) { _, current in
                 if !current { resetZoom(animated: false) }
@@ -159,6 +167,38 @@ private struct PhotoTaps: ViewModifier {
     }
 }
 
+/// Makes a photo one VoiceOver element whose actions match its tap and long-press.
+private struct PhotoAccessibility: ViewModifier {
+    let text: String?
+    let onTap: (() -> Void)?
+    let longPressName: String?
+    let onLongPress: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if let text {
+            content
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(text)
+                .accessibilityAddTraits(onTap == nil ? .isImage : [.isImage, .isButton])
+                .accessibilityAction { onTap?() }
+                .accessibilityActions {
+                    if let longPressName, let onLongPress {
+                        Button(longPressName, action: onLongPress)
+                    }
+                }
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    /// A taller touch target for small text buttons and badges, without moving anything.
+    func tallerHitArea(_ extra: CGFloat = 12) -> some View {
+        padding(.vertical, extra).contentShape(Rectangle()).padding(.vertical, -extra)
+    }
+}
+
 struct Badge: View {
     let text: String
     let systemImage: String
@@ -198,6 +238,7 @@ struct ScanRing: View {
                 .frame(width: 20, height: 20)
             }
             .accessibilityLabel("Scan progress")
+            .accessibilityValue(model.isScanning ? "\(Int(model.scan.fraction * 100)) percent" : "Complete")
             .popover(isPresented: $showInfo) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(model.scanStatusText ?? "Scan complete").font(.subheadline.weight(.semibold))

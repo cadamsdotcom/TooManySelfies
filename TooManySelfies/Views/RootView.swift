@@ -24,7 +24,7 @@ struct RootView: View {
             } else if model.authStatus == .notDetermined {
                 WelcomeView()
             } else {
-                AccessDeniedView()
+                AccessDeniedView(restricted: model.authStatus == .restricted)
             }
         }
     }
@@ -61,18 +61,25 @@ struct WelcomeView: View {
 }
 
 struct AccessDeniedView: View {
+    /// Blocked by Screen Time or a device profile: Settings can't change it, so no button.
+    var restricted = false
+
     var body: some View {
         ContentUnavailableView {
             Label("No Photo Access", systemImage: "photo.badge.exclamationmark")
         } description: {
-            Text("TooManySelfies needs access to your photo library. You can allow it in Settings.")
+            Text(restricted
+                 ? "Photo access is restricted on this iPhone, for example by Screen Time or a device profile."
+                 : "TooManySelfies needs access to your photo library. You can allow it in Settings.")
         } actions: {
-            Button("Open Settings") {
-                if let url = URL(string: UIApplication.openSettingsURLString) {
-                    UIApplication.shared.open(url)
+            if !restricted {
+                Button("Open Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        UIApplication.shared.open(url)
+                    }
                 }
+                .buttonStyle(.borderedProminent)
             }
-            .buttonStyle(.borderedProminent)
         }
     }
 }

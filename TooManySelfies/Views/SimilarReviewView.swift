@@ -16,6 +16,9 @@ struct SimilarReviewView: View {
     @State private var place: String?
     /// Bumped on each long-press, for its haptic.
     @State private var longPresses = 0
+    /// Bumped on each tap that flips a photo between keep and delete, for its haptic:
+    /// the only other sign is the small pill.
+    @State private var toggles = 0
     @State private var showScore = false
     /// The current page is zoomed in: paging is off so a drag pans the photo.
     @State private var zoomed = false
@@ -81,7 +84,10 @@ struct SimilarReviewView: View {
                                         keepers = [id]
                                     },
                                     isCurrent: id == current,
-                                    onZoomChange: { if id == current { zoomed = $0 } }
+                                    onZoomChange: { if id == current { zoomed = $0 } },
+                                    accessibilityText: photoDescription(id, group, favorites: favorites)
+                                        + ". Double-tap to \(keepers.contains(id) ? "delete" : "keep") it.",
+                                    longPressActionName: "Keep only this"
                                 )
                                 .containerRelativeFrame([.horizontal, .vertical])
                             }
@@ -111,9 +117,11 @@ struct SimilarReviewView: View {
                     if pagerUserScrolling, let pageID, pageID != selection { selection = pageID }
                 }
                 .sensoryFeedback(.impact, trigger: longPresses)
+                .sensoryFeedback(.selection, trigger: toggles)
                 // The badges and pill swallow taps, so only the photo itself toggles.
                 .overlay(alignment: .topLeading) { badges(current, group).blocksTaps() }
-                .overlay(alignment: .bottom) { keepPill(current).blocksTaps() }
+                // The pill only shows the state; VoiceOver reads it as part of the photo.
+                .overlay(alignment: .bottom) { keepPill(current).blocksTaps().accessibilityHidden(true) }
                     .frame(maxHeight: .infinity)
             } else {
                 Spacer()
@@ -145,7 +153,8 @@ struct SimilarReviewView: View {
                 selection: $selection,
                 keepers: keepers,
                 favorites: favorites,
-                suggested: group.suggestedKeeperID
+                suggested: group.suggestedKeeperID,
+                describe: { photoDescription($0, group, favorites: favorites) }
             )
             .id(group.id)
             .padding(.bottom, 8)
@@ -167,7 +176,27 @@ struct SimilarReviewView: View {
         .padding(.vertical, 6)
     }
 
+    /// "Photo 3 of 9, keeping, Best, favorite": one photo's state, for VoiceOver.
+    private func photoDescription(_ id: String, _ group: PhotoGroup, favorites: Set<String>) -> String {
+        var parts: [String] = []
+        if let i = group.memberIDs.firstIndex(of: id) {
+            parts.append("Photo \(i + 1) of \(group.memberIDs.count)")
+        }
+        parts.append(keepers.contains(id) ? "keeping" : "deleting")
+        if id == group.suggestedKeeperID { parts.append("Best") }
+        if favorites.contains(id) { parts.append("favorite") }
+        return parts.joined(separator: ", ")
+    }
+
+    /// Scrolls sideways only when the badges don't fit (narrow phone, several warnings).
     private func badges(_ id: String, _ group: PhotoGroup) -> some View {
+        ViewThatFits(in: .horizontal) {
+            badgeRow(id, group)
+            ScrollView(.horizontal, showsIndicators: false) { badgeRow(id, group) }
+        }
+    }
+
+    private func badgeRow(_ id: String, _ group: PhotoGroup) -> some View {
         HStack(spacing: 6) {
             if let i = group.memberIDs.firstIndex(of: id) {
                 Badge(text: "\(i + 1)/\(group.memberIDs.count)", systemImage: "photo")
@@ -178,13 +207,17 @@ struct SimilarReviewView: View {
             Button {
                 showScore = true
             } label: {
-                if id == group.suggestedKeeperID {
-                    Badge(text: "Best", systemImage: "star.fill", color: .yellow)
-                } else {
-                    Badge(text: "Why not Best?", systemImage: "info.circle")
+                Group {
+                    if id == group.suggestedKeeperID {
+                        Badge(text: "Best", systemImage: "star.fill", color: .yellow)
+                    } else {
+                        Badge(text: "Why not Best?", systemImage: "info.circle")
+                    }
                 }
+                .tallerHitArea(10)
             }
             .buttonStyle(.plain)
+            .accessibilityHint("Explains how Best is picked")
             .popover(isPresented: $showScore) {
                 BestExplainer(group: group, id: id)
                     .presentationCompactAdaptation(.popover)
@@ -264,6 +297,7 @@ struct SimilarReviewView: View {
         } label: {
             Image(systemName: "ellipsis.circle")
         }
+        .accessibilityLabel("More")
     }
 
     // MARK: Caught up
@@ -309,6 +343,7 @@ struct SimilarReviewView: View {
     }
 
     private func toggle(_ id: String) {
+        toggles += 1
         if keepers.contains(id) { keepers.remove(id) } else { keepers.insert(id) }
     }
 
@@ -645,9 +680,14 @@ struct ThumbStrip: View {
     let keepers: Set<String>
     let favorites: Set<String>
     let suggested: String
+    /// What VoiceOver reads for a photo.
+    var describe: (String) -> String = { _ in "Photo" }
 
     @Environment(AppModel.self) private var model
-    private let itemWidth: CGFloat = 44
+    // Sized for the default text size and grown with it, up to the cap on the strip.
+    @ScaledMetric(relativeTo: .caption2) private var itemWidth: CGFloat = 44
+    @ScaledMetric(relativeTo: .caption2) private var thumbHeight: CGFloat = 56
+    @ScaledMetric(relativeTo: .caption2) private var labelSize: CGFloat = 9
     /// The strip's own scroll position, synced with `selection` both ways.
     @State private var centeredID: String?
     @State private var userScrolling = false
@@ -660,7 +700,8 @@ struct ThumbStrip: View {
                         ForEach(Array(ids.enumerated()), id: \.element) { index, id in
                             VStack(spacing: 6) {
                                 Text(offsetLabel(index))
-                                    .font(.system(size: 9, weight: id == selection ? .bold : .regular))
+                                    .font(.system(size: labelSize, weight: id == selection ? .bold : .regular))
+                                    .accessibilityHidden(true)
                                     .monospacedDigit()
                                     .foregroundStyle(id == selection ? .primary : .secondary)
                                     .lineLimit(1)
@@ -693,7 +734,8 @@ struct ThumbStrip: View {
                 }
             }
         }
-        .frame(height: 86)
+        .frame(height: thumbHeight + labelSize + 21)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .sensoryFeedback(.selection, trigger: selection)
     }
 
@@ -708,8 +750,8 @@ struct ThumbStrip: View {
         let isSelected = id == selection
         let keep = keepers.contains(id)
         // Loaded at the longer side, or landscape photos come out soft.
-        return AssetThumbnail(asset: model.asset(id), size: 56)
-            .frame(width: itemWidth, height: 56)
+        return AssetThumbnail(asset: model.asset(id), size: thumbHeight)
+            .frame(width: itemWidth, height: thumbHeight)
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .opacity(keep ? 1 : 0.45)
             .overlay {
@@ -748,6 +790,10 @@ struct ThumbStrip: View {
             .onTapGesture {
                 withAnimation(.snappy) { selection = id }
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(describe(id))
+            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction { selection = id }
     }
 }
 
@@ -831,6 +877,8 @@ struct GroupTimeline: View {
                     }
                 }
                 .frame(width: geo.size.width, height: geo.size.height)
+                // Easier to land a finger on than the 18pt line it draws.
+                .padding(.vertical, 8)
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0)
@@ -843,13 +891,20 @@ struct GroupTimeline: View {
                             if selection != ids[nearest] { selection = ids[nearest] }
                         }
                 )
+                .padding(.vertical, -8)
             }
             .frame(height: 18)
 
         }
         .padding(.horizontal)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Timeline: photo \(selectedIndex + 1) of \(ids.count)\(selectedIsFavorite ? ", favorite" : "")\(place.map { ", \($0)" } ?? "")")
+        .accessibilityLabel("Timeline\(place.map { ", \($0)" } ?? "")")
+        .accessibilityValue("Photo \(selectedIndex + 1) of \(ids.count)\(selectedIsFavorite ? ", favorite" : "")")
+        .accessibilityAdjustableAction { direction in
+            let step = direction == .increment ? 1 : -1
+            let target = selectedIndex + step
+            if ids.indices.contains(target) { selection = ids[target] }
+        }
     }
 }
 

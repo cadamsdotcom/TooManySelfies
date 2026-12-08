@@ -40,8 +40,7 @@ struct CheckoutView: View {
                                 checkRow(checked: !uncheckedDecisions.contains(decisionID)) {
                                     uncheckedDecisions.formSymmetricDifference([decisionID])
                                 } content: {
-                                    // A tap anywhere (thumbnails included) opens the group;
-                                    // a swipe still scrolls the thumbnails.
+                                    // A tap anywhere (thumbnails included) opens the group.
                                     HStack {
                                         CheckoutGroupRow(decisionID: decisionID)
                                         // Matches the arrow on the NavigationLink rows below.
@@ -95,10 +94,10 @@ struct CheckoutView: View {
                 }
             }
         }
-        .confirmationDialog("Clear everything from the cart?", isPresented: $confirmClear, titleVisibility: .visible) {
-            Button("Clear Cart", role: .destructive) { model.clearCart() }
+        .confirmationDialog("Clear this list?", isPresented: $confirmClear, titleVisibility: .visible) {
+            Button("Clear List", role: .destructive) { model.clearCart() }
         } message: {
-            Text("Groups go back to “to review”. Nothing is deleted.")
+            Text("Everything goes back to “to review”. Nothing is deleted.")
         }
         .alert("Couldn’t delete", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("OK", role: .cancel) {}
@@ -170,8 +169,10 @@ struct CheckoutView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.pink)
                     Spacer()
-                    Button("Keep \(favorites == 1 ? "It" : "Them")") {
+                    Button {
                         model.keepFavoritesInCart()
+                    } label: {
+                        Text("Keep \(favorites == 1 ? "It" : "Them")").tallerHitArea()
                     }
                     .font(.caption.weight(.semibold))
                     .buttonStyle(.borderless)
@@ -189,11 +190,13 @@ struct CheckoutView: View {
     private func checkRow<Content: View>(
         checked: Bool, toggle: @escaping () -> Void, @ViewBuilder content: () -> Content
     ) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 4) {
             Button(action: toggle) {
                 Image(systemName: checked ? "checkmark.circle.fill" : "circle")
                     .font(.title2)
                     .foregroundStyle(checked ? Color.red : Color.secondary)
+                    // A full-size touch target; the narrower spacing keeps the row where it was.
+                    .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
@@ -256,6 +259,7 @@ struct CheckoutView: View {
 
 private struct CheckoutGroupRow: View {
     @Environment(AppModel.self) private var model
+    @ScaledMetric(relativeTo: .caption2) private var keepLabelSize: CGFloat = 9
     let decisionID: String
 
     var body: some View {
@@ -273,13 +277,17 @@ private struct CheckoutGroupRow: View {
             .font(.subheadline)
             .monospacedDigit()
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(members, id: \.self) { id in
+            // A fixed row, not a scroller: a sideways swipe anywhere reveals "Undo Group".
+            // The whole group is a tap away.
+            let shown = Array(members.prefix(Self.shownCount))
+            let extra = members.count - shown.count
+            HStack(spacing: 6) {
+                    ForEach(shown, id: \.self) { id in
                         let inCart = deleting.contains(id)
                         let favorite = model.isFavorite(id)
                         AssetThumbnail(asset: model.asset(id), size: 64)
-                            .frame(width: 64, height: 64)
+                            .aspectRatio(1, contentMode: .fit)
+                            .frame(maxWidth: 64)
                             .clipShape(RoundedRectangle(cornerRadius: 6))
                             .opacity(inCart ? 1 : 0.4)
                             .favoriteMarker(favorite, deleting: inCart)
@@ -293,7 +301,7 @@ private struct CheckoutGroupRow: View {
                             .overlay(alignment: .bottom) {
                                 if !inCart {
                                     Text("KEEP")
-                                        .font(.system(size: 9, weight: .bold))
+                                        .font(.system(size: keepLabelSize, weight: .bold))
                                         .padding(.horizontal, 4)
                                         .background(.green, in: Capsule())
                                         .foregroundStyle(.white)
@@ -301,11 +309,19 @@ private struct CheckoutGroupRow: View {
                                 }
                             }
                     }
-                }
+                    if extra > 0 {
+                        Text("+\(extra)")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
             }
         }
         .padding(.vertical, 4)
     }
+
+    /// Thumbnails shown before "+N"; they shrink to fit a narrow phone.
+    private static let shownCount = 4
 }
 
 private struct LargeItemRow: View {

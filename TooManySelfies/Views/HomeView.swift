@@ -13,7 +13,7 @@ struct HomeView: View {
                 largeCard
                 if model.cartCount > 0 { cartCard }
                 if model.authStatus == .limited {
-                    Text("TooManySelfies only has access to some of your photos. Allow full access in Settings › Privacy › Photos to scan everything.")
+                    Text("TooManySelfies only has access to some of your photos. Allow full access in Settings › Privacy & Security › Photos to scan everything.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal)
@@ -64,7 +64,8 @@ struct HomeView: View {
                             .monospacedDigit()
                         Spacer()
                         if model.state.scanPaused {
-                            Button("Resume") { model.togglePause() }.font(.footnote.weight(.semibold))
+                            Button { model.togglePause() } label: { Text("Resume").tallerHitArea() }
+                                .font(.footnote.weight(.semibold))
                         }
                     }
                 }
@@ -96,7 +97,7 @@ struct HomeView: View {
                     .monospacedDigit()
                     Spacer()
                     // Not "Pause": it can't pick up where it left off, only start over on what's left.
-                    Button("Stop") { model.stopICloudDownload() }
+                    Button { model.stopICloudDownload() } label: { Text("Stop").tallerHitArea() }
                         .font(.footnote.weight(.semibold))
                 }
                 if download.failed > 0 {
@@ -115,7 +116,7 @@ struct HomeView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     Spacer()
-                    Button("Download") { model.startICloudDownload() }
+                    Button { model.startICloudDownload() } label: { Text("Download").tallerHitArea() }
                         .font(.footnote.weight(.semibold))
                 }
                 if model.downloadFailedCount > 0 {
@@ -306,7 +307,7 @@ struct SensitivitySheet: View {
                         .monospacedDigit()
                 }
             }
-            .navigationTitle("Similarity")
+            .navigationTitle("Similarity Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
