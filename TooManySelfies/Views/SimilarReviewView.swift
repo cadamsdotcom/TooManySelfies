@@ -51,7 +51,7 @@ struct SimilarReviewView: View {
     private func content(_ group: PhotoGroup) -> some View {
         let members = group.memberIDs
         let dates = members.map { model.info($0)?.date ?? group.date }
-        let favorites = Set(members.filter { model.asset($0)?.isFavorite == true })
+        let favorites = Set(members.filter { model.isFavorite($0) })
         let current = selection.flatMap { members.contains($0) ? $0 : nil } ?? group.suggestedKeeperID
 
         VStack(spacing: 0) {
@@ -145,7 +145,7 @@ struct SimilarReviewView: View {
                 BestExplainer(group: group, id: id)
                     .presentationCompactAdaptation(.popover)
             }
-            if model.asset(id)?.isFavorite == true {
+            if model.isFavorite(id) {
                 Badge(text: "Favorite", systemImage: "heart.fill", color: .pink)
             }
             if model.record(id)?.eyesClosed == true {
@@ -258,7 +258,7 @@ struct SimilarReviewView: View {
            decision.status == .done {
             keepers = decision.keeperIDs.intersection(group.memberIDs)
         } else {
-            keepers = [group.suggestedKeeperID]
+            keepers = model.defaultKeepers(group)
         }
         selection = group.suggestedKeeperID
     }
@@ -342,7 +342,7 @@ private struct BestExplainer: View {
                 }
             }
 
-            Text("Rank \(rank) of \(group.memberIDs.count). Points add up and the highest total is Best. Faces count most, then sharpness; closed eyes lose a point.")
+            Text("Rank \(rank) of \(group.memberIDs.count). Points add up and the highest total is Best. Faces count most, then sharpness; closed eyes lose a point. Favorites are kept by default but don't count toward Best.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -506,8 +506,9 @@ struct SimilarListView: View {
     private func row(_ group: PhotoGroup) -> some View {
         let shown = Array(group.memberIDs.prefix(3))
         let extra = group.memberIDs.count - shown.count
+        let keep = model.defaultKeepers(group)
         let bytes = group.memberIDs
-            .filter { $0 != group.suggestedKeeperID }
+            .filter { !keep.contains($0) }
             .reduce(Int64(0)) { $0 + model.size($1) }
         return NavigationLink(value: Route.similar(start: group.id)) {
             HStack(spacing: 12) {

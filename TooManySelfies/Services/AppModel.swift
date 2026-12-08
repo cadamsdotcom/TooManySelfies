@@ -86,6 +86,14 @@ final class AppModel {
     func isSizeEstimated(_ id: String) -> Bool { (sizes[id] ?? 0) < 0 }
     func group(id: String) -> PhotoGroup? { groups.first { $0.id == id } }
 
+    func isFavorite(_ id: String) -> Bool { index.assets[id]?.isFavorite == true }
+
+    /// What a group keeps unless you change it: the Best photo, plus any favorites.
+    /// Favorites don't affect which photo is Best.
+    func defaultKeepers(_ group: PhotoGroup) -> Set<String> {
+        Set(group.memberIDs.filter { $0 == group.suggestedKeeperID || isFavorite($0) })
+    }
+
     func isBlurry(_ id: String, in group: PhotoGroup) -> Bool {
         guard let r = records[id], group.maxSharpness > 0, group.memberIDs.count > 1 else { return false }
         return r.sharpness / group.maxSharpness < 0.35
@@ -646,7 +654,8 @@ final class AppModel {
         reviewGroupCount = review.count
         skippedGroupCount = groups.filter { $0.status == .skipped }.count
         reclaimableBytes = review.reduce(Int64(0)) { sum, g in
-            sum + g.memberIDs.filter { $0 != g.suggestedKeeperID }.reduce(Int64(0)) { $0 + size($1) }
+            let keep = defaultKeepers(g)
+            return sum + g.memberIDs.filter { !keep.contains($0) }.reduce(Int64(0)) { $0 + size($1) }
         }
 
         let inCart = Set(state.cart.map(\.assetID))
