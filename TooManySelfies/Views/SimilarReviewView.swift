@@ -356,7 +356,9 @@ private struct BestExplainer: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(name).font(.subheadline)
                 Text(detail).font(.caption2).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             points(mine)
             points(theirs).foregroundStyle(.secondary)
         }
