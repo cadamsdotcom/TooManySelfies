@@ -32,6 +32,8 @@ final class AppModel {
     // iCloud downloads
     private(set) var iCloudOnlyCount = 0
     private(set) var download: DownloadStatus?
+    /// How many photos the last finished download couldn't fetch. They stay "only in iCloud".
+    private(set) var downloadFailedCount = 0
 
     static let largeThreshold: Int64 = 50 * 1024 * 1024
     /// Scores this close count as a tie for Best (the explainer shows them as equal).
@@ -508,16 +510,6 @@ final class AppModel {
         regroup()
     }
 
-    /// Takes one photo out of the cart. For a similar-group photo, it becomes a keeper.
-    func removeFromCart(_ assetID: String) {
-        updateState { s in
-            guard let item = s.cart.first(where: { $0.assetID == assetID }) else { return }
-            s.cart.removeAll { $0.assetID == assetID }
-            if let d = item.decisionID { s.decisions[d]?.keeperIDs.insert(assetID) }
-        }
-        refreshSummaries()
-    }
-
     /// Takes every favorite out of the cart: similar-group photos become keepers,
     /// large items are marked kept.
     func keepFavoritesInCart() {
@@ -651,10 +643,13 @@ final class AppModel {
         guard !pendingIDs.isEmpty else { return }
 
         download = DownloadStatus(done: 0, total: pendingIDs.count, inFlight: 0, failed: 0)
+        downloadFailedCount = 0
         updateIdleTimer()
         downloadTask = Task { [weak self] in
             await self?.runDownload(bursts: bursts, pendingIDs: pendingIDs)
-            guard let self else { return }
+            // Stopped: `stopICloudDownload` has already cleared up.
+            guard let self, !Task.isCancelled else { return }
+            self.downloadFailedCount = self.download?.failed ?? 0
             self.downloadTask = nil
             self.download = nil
             self.updateIdleTimer()
@@ -698,10 +693,10 @@ final class AppModel {
             var offset = 0
             for burst in batch {
                 let slice = Array(results[offset..<(offset + burst.count)])
-                // A photo that still can't be fetched is marked failed, not retried forever.
-                let settled = slice.map { outcome -> AnalysisOutcome in
-                    if case .needsICloud = outcome { return .failed }
-                    return outcome
+                // A photo that couldn't be fetched stays "only in iCloud", so it's still
+                // counted and Download can try it again. Nothing retries it automatically.
+                let settled = zip(burst, slice).map { id, outcome -> AnalysisOutcome in
+                    pendingIDs.contains(id) && outcome.analysis == nil ? .needsICloud : outcome
                 }
                 storeBurst(burst, settled)
                 offset += burst.count

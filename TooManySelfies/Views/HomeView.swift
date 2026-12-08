@@ -88,14 +88,15 @@ struct HomeView: View {
                 ProgressView(value: download.fraction)
                 HStack {
                     Label(
-                        "Downloading from iCloud… \(Format.number(download.done)) of \(Format.number(download.total)) · \(AppModel.downloadsInFlight) at a time",
+                        "Downloading from iCloud… \(Format.number(download.done)) of \(Format.number(download.total))",
                         systemImage: "icloud.and.arrow.down"
                     )
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
                     Spacer()
-                    Button("Pause") { model.stopICloudDownload() }
+                    // Not "Pause": it can't pick up where it left off, only start over on what's left.
+                    Button("Stop") { model.stopICloudDownload() }
                         .font(.footnote.weight(.semibold))
                 }
                 if download.failed > 0 {
@@ -105,16 +106,23 @@ struct HomeView: View {
                 }
             }
         } else if model.iCloudOnlyCount > 0 && !model.isScanning {
-            HStack(alignment: .firstTextBaseline) {
-                Label(
-                    "\(Format.plural(model.iCloudOnlyCount, "photo")) \(model.iCloudOnlyCount == 1 ? "is" : "are") only in iCloud",
-                    systemImage: "icloud"
-                )
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                Spacer()
-                Button("Download") { model.startICloudDownload() }
-                    .font(.footnote.weight(.semibold))
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline) {
+                    Label(
+                        "\(Format.plural(model.iCloudOnlyCount, "photo")) \(model.iCloudOnlyCount == 1 ? "is" : "are") only in iCloud",
+                        systemImage: "icloud"
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Download") { model.startICloudDownload() }
+                        .font(.footnote.weight(.semibold))
+                }
+                if model.downloadFailedCount > 0 {
+                    Text("\(Format.plural(model.downloadFailedCount, "photo")) couldn't be downloaded last time")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
             }
         }
     }
