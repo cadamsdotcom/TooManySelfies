@@ -553,11 +553,9 @@ struct SimilarListView: View {
                     Section(month.start.formatted(.dateTime.month(.wide).year())) {
                         ForEach(month.groups) { row($0) }
                     }
-                    .monthIndexLabel(month.start)
                 }
             }
             .listStyle(.plain)
-            .monthIndexVisible()
             .overlay {
                 if review.isEmpty && kept.isEmpty {
                     ContentUnavailableView(
@@ -654,29 +652,6 @@ struct SimilarListView: View {
                         .monospacedDigit()
                 }
             }
-        }
-    }
-}
-
-private extension View {
-    /// On iOS 26, a month's entry in the index down the list's right edge ("Dec 26",
-    /// with the year because a list can span several Decembers):
-    /// drag along the index to jump between months.
-    @ViewBuilder
-    func monthIndexLabel(_ month: Date) -> some View {
-        if #available(iOS 26, *) {
-            sectionIndexLabel(Text(month.formatted(.dateTime.month(.abbreviated).year(.twoDigits))))
-        } else {
-            self
-        }
-    }
-
-    @ViewBuilder
-    func monthIndexVisible() -> some View {
-        if #available(iOS 26, *) {
-            listSectionIndexVisibility(.visible)
-        } else {
-            self
         }
     }
 }
