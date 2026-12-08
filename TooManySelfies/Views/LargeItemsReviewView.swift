@@ -291,6 +291,8 @@ struct VideoPreview: View {
 
             VideoTimeline(video: video)
                 .padding(.horizontal)
+                // Clear of the Keep / Mark bar below; the playhead overhangs the strip by 4pt.
+                .padding(.bottom, 12)
         }
         .task(id: asset.localIdentifier) {
             await video.load(asset, allowNetwork: false)
