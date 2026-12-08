@@ -27,8 +27,6 @@ final class AppModel {
     private(set) var cartBytes: Int64 = 0
     private(set) var cartEstimatedCount = 0
     private(set) var cartSizesPending = false
-    private(set) var cartSharedCount = 0
-    private(set) var cartFavoriteCount = 0
     private(set) var largeHasEstimates = false
 
     // iCloud downloads
@@ -588,10 +586,12 @@ final class AppModel {
         return oldest.sorted { $0.value > $1.value }.map(\.key)
     }
 
-    /// Deletes everything in the cart in one batch. iOS asks the user to confirm;
-    /// deleted items go to Recently Deleted. Returns false if nothing was deleted.
-    func checkout() async -> Bool {
-        let ids = state.cart.map(\.assetID)
+    /// Deletes the given cart items (all of them if nil) in one batch; the rest stay in
+    /// the cart. iOS asks the user to confirm; deleted items go to Recently Deleted.
+    /// Returns false if nothing was deleted.
+    func checkout(_ only: [String]? = nil) async -> Bool {
+        let inCart = Set(state.cart.map(\.assetID))
+        let ids = only.map { $0.filter(inCart.contains) } ?? Array(inCart)
         guard !ids.isEmpty else { return false }
         let toDelete = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil)
         do {
@@ -717,8 +717,6 @@ final class AppModel {
         cartBytes = state.cart.reduce(Int64(0)) { $0 + size($1.assetID) }
         cartEstimatedCount = state.cart.filter { isSizeEstimated($0.assetID) }.count
         cartSizesPending = state.cart.contains { sizes[$0.assetID] == nil && index.info[$0.assetID] != nil }
-        cartSharedCount = state.cart.filter { index.info[$0.assetID]?.isShared == true }.count
-        cartFavoriteCount = state.cart.filter { isFavorite($0.assetID) }.count
     }
 
     // MARK: - Status text
