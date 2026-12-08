@@ -41,7 +41,11 @@ struct SimilarReviewView: View {
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 ScanRing()
-                moreMenu
+                // Only once there's a decision to undo.
+                if !history.isEmpty {
+                    Button("Undo", systemImage: "arrow.uturn.backward") { undo() }
+                }
+                monthMenu
             }
             CartToolbarItem()
         }
@@ -282,25 +286,23 @@ struct SimilarReviewView: View {
 
     // MARK: Menus
 
-    private var moreMenu: some View {
-        Menu {
-            Button("Undo", systemImage: "arrow.uturn.backward") { undo() }
-                .disabled(history.isEmpty)
-            let months = model.reviewMonths()
-            if !months.isEmpty {
-                Menu("Jump to Month", systemImage: "calendar") {
-                    ForEach(months, id: \.start) { month in
-                        Button("\(month.start.formatted(.dateTime.month(.wide).year())) · \(month.count)") {
-                            if let current = currentID { history.append(current) }
-                            load(model.firstReviewGroup(inMonthOf: month.start))
-                        }
+    /// Months that still have groups to review. Hidden when there are none.
+    @ViewBuilder
+    private var monthMenu: some View {
+        let months = model.reviewMonths()
+        if !months.isEmpty {
+            Menu {
+                ForEach(months, id: \.start) { month in
+                    Button("\(month.start.formatted(.dateTime.month(.wide).year())) · \(month.count)") {
+                        if let current = currentID { history.append(current) }
+                        load(model.firstReviewGroup(inMonthOf: month.start))
                     }
                 }
+            } label: {
+                Image(systemName: "calendar")
             }
-        } label: {
-            Image(systemName: "ellipsis.circle")
+            .accessibilityLabel("Jump to Month")
         }
-        .accessibilityLabel("More")
     }
 
     // MARK: Caught up

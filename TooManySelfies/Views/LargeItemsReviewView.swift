@@ -68,8 +68,10 @@ struct LargeItemsReviewView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button("Undo", systemImage: "arrow.uturn.backward") { undo() }
-                    .disabled(history.isEmpty)
+                // Only once there's a decision to undo.
+                if !history.isEmpty {
+                    Button("Undo", systemImage: "arrow.uturn.backward") { undo() }
+                }
             }
             CartToolbarItem()
         }
