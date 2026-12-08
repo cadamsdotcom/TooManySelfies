@@ -81,6 +81,9 @@ struct LargeItemsReviewView: View {
             let all = model.largeQueue()
             if let startID, let i = all.firstIndex(of: startID) {
                 queue = Array(all[i...] + all[..<i])
+            } else if let startID, model.state.keptLarge.contains(startID) {
+                // A kept item opened from the list: show it first so it can be reconsidered.
+                queue = [startID] + all
             } else {
                 queue = all
             }
@@ -148,14 +151,32 @@ struct LargeItemsReviewView: View {
 struct LargeItemsListView: View {
     @Environment(AppModel.self) private var model
     @State private var items: [String] = []
+    @State private var kept: [String] = []
 
     var body: some View {
-        List(items, id: \.self) { id in
-            row(id)
+        List {
+            if !kept.isEmpty {
+                CollapsibleSection(title: "Kept", count: kept.count) {
+                    ForEach(kept, id: \.self) { id in
+                        row(id)
+                            .swipeActions {
+                                Button("Review Again") { model.undoLarge(id) }
+                                    .tint(.orange)
+                            }
+                    }
+                }
+            }
+            if kept.isEmpty {
+                ForEach(items, id: \.self) { row($0) }
+            } else {
+                Section("To review") {
+                    ForEach(items, id: \.self) { row($0) }
+                }
+            }
         }
         .listStyle(.plain)
         .overlay {
-            if items.isEmpty {
+            if items.isEmpty && kept.isEmpty {
                 ContentUnavailableView("Nothing to review", systemImage: "externaldrive",
                                        description: Text("No items over 50 MB left to review."))
             }
@@ -176,8 +197,13 @@ struct LargeItemsListView: View {
             CartToolbarItem()
         }
         // largeCount changes whenever an item is kept, deleted or undone, or the library changes.
-        .onAppear { items = model.largeQueue() }
-        .onChange(of: model.largeCount) { items = model.largeQueue() }
+        .onAppear(perform: reload)
+        .onChange(of: model.largeCount, reload)
+    }
+
+    private func reload() {
+        items = model.largeQueue()
+        kept = model.keptLargeItems()
     }
 
     private func row(_ id: String) -> some View {

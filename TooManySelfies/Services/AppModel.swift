@@ -538,9 +538,17 @@ final class AppModel {
             .map(\.key)
     }
 
+    /// Large items the user chose to keep, largest first.
+    func keptLargeItems() -> [String] {
+        state.keptLarge
+            .filter { index.info[$0] != nil }
+            .sorted { size($0) > size($1) }
+    }
+
     func markLarge(_ id: String, delete: Bool) {
         updateState { s in
             if delete {
+                s.keptLarge.remove(id)
                 if !s.cart.contains(where: { $0.assetID == id }) {
                     s.cart.append(CartItem(assetID: id, source: .large, decisionID: nil, addedAt: Date()))
                 }
