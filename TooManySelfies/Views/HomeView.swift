@@ -57,7 +57,7 @@ struct HomeView: View {
             if let status = model.scanStatusText, status != similarSubtitle {
                 VStack(alignment: .leading, spacing: 6) {
                     if model.isScanning, model.scan.phase == .analyzing || model.scan.phase == .measuring {
-                        ProgressView(value: model.scan.fraction).tint(Theme.coral)
+                        ProgressView(value: model.scan.fraction).tint(Theme.brand)
                     }
                     HStack {
                         Text(status)
@@ -87,7 +87,7 @@ struct HomeView: View {
     private var iCloudRow: some View {
         if let download = model.download {
             VStack(alignment: .leading, spacing: 6) {
-                ProgressView(value: download.fraction).tint(Theme.coral)
+                ProgressView(value: download.fraction).tint(Theme.brand)
                 HStack {
                     Label(
                         "Downloading from iCloud… \(Format.number(download.done)) of \(Format.number(download.total))",

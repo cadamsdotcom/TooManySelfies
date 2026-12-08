@@ -3,12 +3,12 @@ import SwiftUI
 
 /// The app's look, in one place.
 enum Theme {
-    /// The orange end of the icon's gradient, with a gentle shift across a button. It stops
-    /// well short of the icon's pink (#FF3D7F), which is too close to the delete red. Only ever a filled surface (the main button on a screen, scan
-    /// progress), never text or small icons: its ends are close to the orange, pink and red
-    /// that mean warning, favorite and delete.
-    static let coral = LinearGradient(
-        colors: [Color(red: 1, green: 0.627, blue: 0.361), Color(red: 1, green: 0.486, blue: 0.376)],
+    /// The blue of the shirt in the icon (#7684FF to #4450D6), with a gentler shift across
+    /// a button. It's the icon's own contrast to its coral background, and it can't be
+    /// mistaken for delete red, keep green, warning orange, Best yellow or favorite pink.
+    /// Used as a filled surface: the main button on a screen, and scan progress.
+    static let brand = LinearGradient(
+        colors: [Color(red: 0.431, green: 0.486, blue: 0.973), Color(red: 0.333, green: 0.376, blue: 0.890)],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
     static let buttonRadius: CGFloat = 14
@@ -54,7 +54,7 @@ struct ActionButtonStyle: ButtonStyle {
 
         private var fill: AnyShapeStyle {
             switch kind {
-            case .primary: AnyShapeStyle(Theme.coral)
+            case .primary: AnyShapeStyle(Theme.brand)
             case .destructive: AnyShapeStyle(Color.red)
             case .quiet: AnyShapeStyle(Color(uiColor: .tertiarySystemFill))
             }
@@ -321,7 +321,7 @@ struct ScanRing: View {
                         Circle().stroke(Color.secondary.opacity(0.3), lineWidth: 3)
                         Circle()
                             .trim(from: 0, to: model.scan.fraction)
-                            .stroke(Theme.coral, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                            .stroke(Theme.brand, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                             .rotationEffect(.degrees(-90))
                     }
                 }
