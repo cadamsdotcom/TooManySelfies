@@ -465,8 +465,8 @@ private struct BestExplainer: View {
             // Ties go to the most recent photo, so Best's ties are all earlier photos.
             guard isBest else { return "It's tied with Best. The latest is picked as Best." }
             return tiedWith > 1
-                ? "This one is picked as Best: it's tied with \(tiedWith) earlier photos, and it's the latest."
-                : "This one is picked as Best: it's tied with an earlier photo, and it's the later one."
+                ? "Picked as Best: it's tied with \(tiedWith) earlier photos, and it's the latest."
+                : "Picked as Best: it's tied with an earlier photo, and it's the later one."
         }
         let reasons: [(String, Float)] = [
             ("better-captured faces", winner.facePoints - loser.facePoints),
