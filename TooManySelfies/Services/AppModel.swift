@@ -447,13 +447,6 @@ final class AppModel {
         return skipped.first
     }
 
-    /// Decided groups where every photo is kept ("Keep All"), newest first. A group with
-    /// photos marked for deletion is in the delete list instead, like a large item.
-    var keptGroups: [PhotoGroup] {
-        let inCart = Set(state.cart.map(\.assetID))
-        return groups.filter { $0.status == .done && !$0.memberIDs.contains(where: inCart.contains) }
-    }
-
     func reviewMonths() -> [(start: Date, count: Int)] {
         let calendar = Calendar.current
         var counts: [Date: Int] = [:]
