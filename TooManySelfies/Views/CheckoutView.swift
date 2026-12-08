@@ -39,13 +39,15 @@ struct CheckoutView: View {
                                 checkRow(checked: !uncheckedDecisions.contains(decisionID)) {
                                     uncheckedDecisions.formSymmetricDifference([decisionID])
                                 } content: {
-                                    if let groupID = model.groupID(forDecision: decisionID) {
-                                        NavigationLink(value: Route.similar(start: groupID)) {
-                                            CheckoutGroupRow(decisionID: decisionID)
+                                    // A tap anywhere (thumbnails included) opens the group;
+                                    // a swipe still scrolls the thumbnails.
+                                    CheckoutGroupRow(decisionID: decisionID)
+                                        .contentShape(Rectangle())
+                                        .onTapGesture {
+                                            if let groupID = model.groupID(forDecision: decisionID) {
+                                                model.path.append(.similar(start: groupID))
+                                            }
                                         }
-                                    } else {
-                                        CheckoutGroupRow(decisionID: decisionID)
-                                    }
                                 }
                                 .swipeActions {
                                     Button("Undo Group") { model.undoDecision(decisionID) }
