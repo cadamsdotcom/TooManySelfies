@@ -31,8 +31,8 @@ struct SimilarReviewView: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 ScanRing()
                 moreMenu
-                CartButton()
             }
+            CartToolbarItem()
         }
         .onAppear {
             guard !started else { return }
@@ -486,8 +486,8 @@ struct SimilarListView: View {
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 ScanRing()
-                CartButton()
             }
+            CartToolbarItem()
         }
     }
 

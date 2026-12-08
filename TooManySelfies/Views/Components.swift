@@ -204,15 +204,30 @@ struct ScanRing: View {
     }
 }
 
-/// Toolbar button to the checkout, with a count badge.
-struct CartButton: View {
+/// Toolbar item for the checkout, with a count badge. Its own item (not in a group)
+/// so iOS 26 can draw the system badge on top of the glass button instead of clipping it.
+struct CartToolbarItem: ToolbarContent {
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) { CartButton() }
+    }
+}
+
+private struct CartButton: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        if #available(iOS 26, *) {
+            link.badge(model.cartCount)
+        } else {
+            link
+        }
+    }
+
+    private var link: some View {
         NavigationLink(value: Route.checkout) {
             Image(systemName: "trash")
                 .overlay(alignment: .topTrailing) {
-                    if model.cartCount > 0 {
+                    if #unavailable(iOS 26), model.cartCount > 0 {
                         Text("\(model.cartCount)")
                             .font(.caption2.bold())
                             .monospacedDigit()

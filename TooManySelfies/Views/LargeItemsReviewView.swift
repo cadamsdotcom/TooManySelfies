@@ -73,8 +73,8 @@ struct LargeItemsReviewView: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("Undo", systemImage: "arrow.uturn.backward") { undo() }
                     .disabled(history.isEmpty)
-                CartButton()
             }
+            CartToolbarItem()
         }
         .onAppear {
             guard !loaded else { return }
@@ -173,7 +173,7 @@ struct LargeItemsListView: View {
         .navigationTitle("Large items")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { CartButton() }
+            CartToolbarItem()
         }
         // largeCount changes whenever an item is kept, deleted or undone, or the library changes.
         .onAppear { items = model.largeQueue() }
