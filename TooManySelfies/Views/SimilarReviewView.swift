@@ -8,6 +8,8 @@ struct SimilarReviewView: View {
     @Environment(AppModel.self) private var model
     @State private var currentID: String?
     @State private var history: [String] = []
+    /// Groups skipped since this screen opened, so Skip doesn't bring them round again.
+    @State private var skippedHere: Set<String> = []
     @State private var selection: String?
     @State private var keepers: Set<String> = []
     @State private var started = false
@@ -48,7 +50,7 @@ struct SimilarReviewView: View {
         }
         .onChange(of: model.groups) {
             // New groups found by the scan while we were "caught up".
-            if group == nil, let next = model.nextGroup(after: nil) { load(next) }
+            if group == nil, let next = nextToReview(after: nil) { load(next) }
         }
     }
 
@@ -322,18 +324,26 @@ struct SimilarReviewView: View {
             _ = model.path.popLast()
             return
         }
-        load(model.nextGroup(after: group.id))
+        load(nextToReview(after: group.id))
     }
 
     private func skip(_ group: PhotoGroup) {
         let revisiting = startID != nil
         history.append(group.id)
+        skippedHere.insert(group.id)
         model.skipGroup(group)
         if revisiting {
             _ = model.path.popLast()
             return
         }
-        load(model.nextGroup(after: group.id))
+        load(nextToReview(after: group.id))
+    }
+
+    /// The model offers skipped groups again once nothing else is left. One skipped on
+    /// this visit isn't shown a second time: that's the end ("All caught up").
+    private func nextToReview(after id: String?) -> PhotoGroup? {
+        guard let next = model.nextGroup(after: id) else { return nil }
+        return next.status == .skipped && skippedHere.contains(next.id) ? nil : next
     }
 
     private func goBack() {
