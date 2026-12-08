@@ -69,6 +69,10 @@ struct SimilarReviewView: View {
                         guard let i = members.firstIndex(of: current),
                               members.indices.contains(i + step) else { return }
                         withAnimation(.snappy) { selection = members[i + step] }
+                    },
+                    canSwipe: { step in
+                        guard let i = members.firstIndex(of: current) else { return false }
+                        return members.indices.contains(i + step)
                     }
                 )
                 .sensoryFeedback(.impact, trigger: longPresses)

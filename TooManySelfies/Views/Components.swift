@@ -37,7 +37,10 @@ struct ZoomablePhoto: View {
     var onLongPress: (() -> Void)? = nil
     /// Horizontal swipe when not zoomed in: +1 for next (swipe left), -1 for previous.
     var onSwipe: ((Int) -> Void)? = nil
+    /// Whether there's a photo in that direction; if not, the swipe rubber-bands and bounces back.
+    var canSwipe: ((Int) -> Bool)? = nil
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var image: UIImage?
     @State private var zoom: CGFloat = 1
     @State private var baseZoom: CGFloat = 1
@@ -45,6 +48,8 @@ struct ZoomablePhoto: View {
     @State private var baseOffset: CGSize = .zero
     /// How far the photo follows the finger during a swipe.
     @State private var swipeOffset: CGFloat = 0
+    /// Where the next photo slides in from, once its preview has loaded.
+    @State private var entryOffset: CGFloat?
 
     var body: some View {
         GeometryReader { geo in
@@ -83,7 +88,9 @@ struct ZoomablePhoto: View {
                                 height: baseOffset.height + value.translation.height
                             )
                         } else if onSwipe != nil, abs(value.translation.width) > abs(value.translation.height) {
-                            swipeOffset = value.translation.width * 0.6
+                            let dx = value.translation.width
+                            let blocked = canSwipe?(dx < 0 ? 1 : -1) == false
+                            swipeOffset = blocked ? rubberBand(dx, limit: geo.size.width / 2) : dx
                         }
                     }
                     .onEnded { value in
@@ -93,12 +100,24 @@ struct ZoomablePhoto: View {
                         }
                         guard let onSwipe else { return }
                         let dx = value.predictedEndTranslation.width
-                        if abs(dx) > 80, abs(value.translation.width) > abs(value.translation.height) {
-                            // The next photo appears in place; no slide back.
+                        let step = dx < 0 ? 1 : -1
+                        guard abs(dx) > 80, abs(value.translation.width) > abs(value.translation.height),
+                              canSwipe?(step) != false else {
+                            withAnimation(.spring(duration: 0.35, bounce: 0.3)) { swipeOffset = 0 }
+                            return
+                        }
+                        if reduceMotion {
                             swipeOffset = 0
-                            onSwipe(dx < 0 ? 1 : -1)
-                        } else {
-                            withAnimation(.snappy) { swipeOffset = 0 }
+                            onSwipe(step)
+                            return
+                        }
+                        // Slide out; the next photo slides in from the other side once loaded.
+                        let width = geo.size.width
+                        withAnimation(.easeIn(duration: 0.12)) {
+                            swipeOffset = -CGFloat(step) * width
+                        } completion: {
+                            entryOffset = CGFloat(step) * width
+                            onSwipe(step)
                         }
                     }
             )
@@ -108,6 +127,11 @@ struct ZoomablePhoto: View {
                     for: asset, targetSize: CGSize(width: 400, height: 400), contentMode: .aspectFit
                 ), !Task.isCancelled {
                     image = quick
+                }
+                if let entry = entryOffset {
+                    entryOffset = nil
+                    swipeOffset = entry
+                    withAnimation(.snappy(duration: 0.25)) { swipeOffset = 0 }
                 }
                 try? await Task.sleep(for: .milliseconds(150))
                 if Task.isCancelled { return }
@@ -121,6 +145,13 @@ struct ZoomablePhoto: View {
                 }
             }
         }
+    }
+
+    /// Drag distance with increasing resistance, approaching `limit`.
+    private func rubberBand(_ x: CGFloat, limit: CGFloat) -> CGFloat {
+        let d = max(limit, 1)
+        let stretched = (1 - 1 / (abs(x) * 0.55 / d + 1)) * d
+        return x < 0 ? -stretched : stretched
     }
 
     private func resetZoom() {
