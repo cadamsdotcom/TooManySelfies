@@ -3,12 +3,12 @@ import SwiftUI
 
 /// The app's look, in one place.
 enum Theme {
-    /// A third of the way round the color wheel from the icon's coral: green, with a gentle
-    /// shift across a button. Deeper than the bright green that marks kept photos, so white
-    /// labels read on it. Used as a filled surface: the main button on a screen, and scan
-    /// progress.
+    /// The blue of the shirt in the icon (#7684FF to #4450D6), with a gentler shift across
+    /// a button. It's the icon's own contrast to its coral background, and it can't be
+    /// mistaken for delete red, keep green, warning orange, Best yellow or favorite pink.
+    /// Used as a filled surface: the main button on a screen, and scan progress.
     static let brand = LinearGradient(
-        colors: [Color(red: 0.165, green: 0.678, blue: 0.345), Color(red: 0.094, green: 0.553, blue: 0.290)],
+        colors: [Color(red: 0.431, green: 0.486, blue: 0.973), Color(red: 0.333, green: 0.376, blue: 0.890)],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
     static let buttonRadius: CGFloat = 14
