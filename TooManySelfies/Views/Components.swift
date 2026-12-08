@@ -3,11 +3,12 @@ import SwiftUI
 
 /// The app's look, in one place.
 enum Theme {
-    /// The icon's gradient. Only ever a filled surface (the main button on a screen, scan
+    /// The icon's gradient, narrowed to its middle so the shift across a button is gentle
+    /// (the icon runs from #FF9A5A to #FF3D7F). Only ever a filled surface (the main button on a screen, scan
     /// progress), never text or small icons: its ends are close to the orange, pink and red
     /// that mean warning, favorite and delete.
     static let coral = LinearGradient(
-        colors: [Color(red: 1, green: 0.604, blue: 0.353), Color(red: 1, green: 0.239, blue: 0.498)],
+        colors: [Color(red: 1, green: 0.514, blue: 0.392), Color(red: 1, green: 0.333, blue: 0.463)],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
     static let buttonRadius: CGFloat = 14
@@ -18,7 +19,7 @@ struct ActionButtonStyle: ButtonStyle {
     enum Kind {
         /// The way forward on this screen. Goes somewhere or starts something.
         case primary
-        /// This tap marks photos for deletion, or deletes them.
+        /// Marks photos for deletion, deletes them, or opens the delete list.
         case destructive
         /// Keeps things as they are.
         case quiet

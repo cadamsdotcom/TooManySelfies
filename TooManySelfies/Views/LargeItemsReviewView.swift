@@ -51,7 +51,7 @@ struct LargeItemsReviewView: View {
                         NavigationLink(value: Route.checkout) {
                             Text("Review & Delete \(Format.plural(model.cartCount, "item"))")
                         }
-                        .buttonStyle(.action)
+                        .buttonStyle(.action(.destructive))
                     }
                 }
             } else {

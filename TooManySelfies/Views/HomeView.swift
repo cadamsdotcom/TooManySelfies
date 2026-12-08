@@ -187,7 +187,7 @@ struct HomeView: View {
             NavigationLink(value: Route.checkout) {
                 Text("Review & Delete").frame(maxWidth: .infinity)
             }
-            .buttonStyle(.action)
+            .buttonStyle(.action(.destructive))
             .disabled(!model.libraryLoaded)
             Text("Items go to Recently Deleted and can be recovered for 30 days.")
                 .font(.caption)

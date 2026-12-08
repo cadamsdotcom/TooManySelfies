@@ -311,7 +311,7 @@ struct SimilarReviewView: View {
                 NavigationLink(value: Route.checkout) {
                     Text("Review & Delete \(Format.plural(model.cartCount, "item"))")
                 }
-                .buttonStyle(.action)
+                .buttonStyle(.action(.destructive))
             }
             if !history.isEmpty {
                 Button("Undo", systemImage: "arrow.uturn.backward") { undo() }
