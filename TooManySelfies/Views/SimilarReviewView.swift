@@ -211,13 +211,16 @@ struct SimilarReviewView: View {
 
     private func bottomBar(_ group: PhotoGroup) -> some View {
         let deleteCount = group.memberIDs.count - keepers.intersection(group.memberIDs).count
+        // Nothing is deleted here: photos are only marked for the Review & Delete list.
+        // A group opened from checkout goes back there, so "Done" instead of "Next".
+        let then = group.status == .done ? "Done" : "Next"
         let title: String
         if deleteCount == 0 {
-            title = "Keep All & Next"
+            title = "Keep All & \(then)"
         } else if deleteCount == group.memberIDs.count {
-            title = "Delete All \(deleteCount) & Next"
+            title = "Mark All \(deleteCount) & \(then)"
         } else {
-            title = "Delete \(deleteCount) & Next"
+            title = "Mark \(deleteCount) & \(then)"
         }
         return HStack(spacing: 12) {
             Button("Skip") { skip(group) }
