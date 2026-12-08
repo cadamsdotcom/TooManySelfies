@@ -66,6 +66,7 @@ struct ZoomablePhoto: View {
                 MagnifyGesture()
                     .onChanged { value in
                         zoom = min(6, max(1, baseZoom * value.magnification))
+                        offset = clamped(offset, in: geo.size)
                     }
                     .onEnded { _ in
                         baseZoom = zoom
@@ -76,10 +77,10 @@ struct ZoomablePhoto: View {
             .simultaneousGesture(
                 DragGesture(minimumDistance: 10)
                     .onChanged { value in
-                        offset = CGSize(
+                        offset = clamped(CGSize(
                             width: baseOffset.width + value.translation.width,
                             height: baseOffset.height + value.translation.height
-                        )
+                        ), in: geo.size)
                     }
                     .onEnded { _ in baseOffset = offset },
                 including: zoom > 1 ? .all : .subviews
@@ -107,6 +108,18 @@ struct ZoomablePhoto: View {
                 }
             }
         }
+    }
+
+    /// Keeps the zoomed photo's edges from being dragged inside the view.
+    private func clamped(_ proposed: CGSize, in container: CGSize) -> CGSize {
+        guard let size = image?.size, size.width > 0, size.height > 0 else { return .zero }
+        let fit = min(container.width / size.width, container.height / size.height)
+        let maxX = max(0, (size.width * fit * zoom - container.width) / 2)
+        let maxY = max(0, (size.height * fit * zoom - container.height) / 2)
+        return CGSize(
+            width: min(maxX, max(-maxX, proposed.width)),
+            height: min(maxY, max(-maxY, proposed.height))
+        )
     }
 
     private func resetZoom(animated: Bool = true) {
