@@ -29,12 +29,15 @@ target.build_configurations.each do |c|
   s['INFOPLIST_KEY_CFBundleDisplayName'] = 'TooManySelfies'
   s['INFOPLIST_KEY_NSPhotoLibraryUsageDescription'] = 'TooManySelfies scans your library to find similar photos and large items. Your photos are analyzed on this iPhone and never uploaded.'
   s['INFOPLIST_KEY_UILaunchScreen_Generation'] = 'YES'
+  # Dark everywhere (launch screen, alerts and sheets included): photos are the content.
+  s['INFOPLIST_KEY_UIUserInterfaceStyle'] = 'Dark'
   s['INFOPLIST_KEY_UIApplicationSceneManifest_Generation'] = 'YES'
   s['INFOPLIST_KEY_UISupportedInterfaceOrientations'] = 'UIInterfaceOrientationPortrait'
   s['MARKETING_VERSION'] = '1.0'
   s['CURRENT_PROJECT_VERSION'] = '1'
   s['ENABLE_PREVIEWS'] = 'YES'
   s['ASSETCATALOG_COMPILER_APPICON_NAME'] = 'AppIcon'
+  s['ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME'] = 'AccentColor'
   s.delete('INFOPLIST_FILE')
 end
 scheme = Xcodeproj::XCScheme.new

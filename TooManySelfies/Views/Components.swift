@@ -161,7 +161,6 @@ struct Badge: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .background(.ultraThinMaterial, in: Capsule())
-            .environment(\.colorScheme, .dark)
     }
 }
 

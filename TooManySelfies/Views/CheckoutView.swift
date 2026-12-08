@@ -278,7 +278,7 @@ private struct CheckoutGroupRow: View {
                         let favorite = model.isFavorite(id)
                         AssetThumbnail(asset: model.asset(id), size: 64)
                             .frame(width: 64, height: 64)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
                             .opacity(inCart ? 1 : 0.4)
                             .favoriteMarker(favorite, deleting: inCart)
                             .overlay(alignment: .topTrailing) {
@@ -315,7 +315,7 @@ private struct LargeItemRow: View {
         HStack(spacing: 12) {
             AssetThumbnail(asset: model.asset(assetID), size: 56)
                 .frame(width: 56, height: 56)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .clipShape(RoundedRectangle(cornerRadius: 6))
                 .favoriteMarker(model.isFavorite(assetID), deleting: true)
                 .overlay(alignment: .topLeading) {
                     if info?.isShared == true {
@@ -355,7 +355,7 @@ private extension View {
     func favoriteMarker(_ favorite: Bool, deleting: Bool) -> some View {
         overlay {
             if favorite && deleting {
-                RoundedRectangle(cornerRadius: 8).strokeBorder(.pink, lineWidth: 2.5)
+                RoundedRectangle(cornerRadius: 6).strokeBorder(.pink, lineWidth: 2.5)
             }
         }
         .overlay(alignment: .bottomLeading) {

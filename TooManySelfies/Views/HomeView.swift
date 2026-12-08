@@ -48,6 +48,7 @@ struct HomeView: View {
         Card(
             title: "Similar photos",
             systemImage: "square.on.square",
+            stat: similarStat,
             subtitle: similarSubtitle
         ) {
             // Skipped when it would repeat the subtitle (e.g. "Reading your library…").
@@ -117,13 +118,17 @@ struct HomeView: View {
         }
     }
 
+    /// What reviewing would free up: the number that matters, so it gets its own line.
+    private var similarStat: String? {
+        model.indexReady && model.reclaimableBytes > 0 ? "~\(Format.bytes(model.reclaimableBytes))" : nil
+    }
+
     private var similarSubtitle: String {
         if !model.indexReady { return "Reading your library…" }
         if model.reviewGroupCount == 0 && model.skippedGroupCount == 0 {
             return model.isScanning ? "Looking for similar photos…" : "Nothing to review"
         }
         var text = "\(Format.plural(model.reviewGroupCount, "group")) to review"
-        if model.reclaimableBytes > 0 { text += " · ~\(Format.bytes(model.reclaimableBytes))" }
         if model.skippedGroupCount > 0 { text += " · \(model.skippedGroupCount) skipped" }
         return text
     }
@@ -132,6 +137,7 @@ struct HomeView: View {
         Card(
             title: "Large items",
             systemImage: "externaldrive",
+            stat: largeStat,
             subtitle: largeSubtitle
         ) {
             NavigationLink(value: Route.largeList) {
@@ -145,14 +151,22 @@ struct HomeView: View {
     private var largeSubtitle: String {
         if !model.indexReady { return "Reading your library…" }
         if model.scan.phase == .measuring { return "Measuring file sizes…" }
-        return "\(Format.plural(model.largeCount, "item")) over 50 MB · \(Format.bytes(model.largeBytes, estimated: model.largeHasEstimates))"
+        return "\(Format.plural(model.largeCount, "item")) over 50 MB"
+    }
+
+    private var largeStat: String? {
+        guard model.indexReady, model.scan.phase != .measuring, model.largeCount > 0 else { return nil }
+        return Format.bytes(model.largeBytes, estimated: model.largeHasEstimates)
     }
 
     private var cartCard: some View {
         Card(
             title: "Ready to delete",
             systemImage: "trash",
-            subtitle: "\(Format.plural(model.cartCount, "item")) · \(model.cartSizeText)"
+            stat: model.cartSizeLoading ? nil : model.cartSizeText,
+            subtitle: model.cartSizeLoading
+                ? "\(Format.plural(model.cartCount, "item")) · \(model.cartSizeText)"
+                : Format.plural(model.cartCount, "item")
         ) {
             NavigationLink(value: Route.checkout) {
                 Text("Review & Delete").frame(maxWidth: .infinity)
@@ -198,6 +212,8 @@ struct HomeView: View {
 private struct Card<Content: View>: View {
     let title: String
     let systemImage: String
+    /// The card's headline number (a size), when there is one.
+    var stat: String? = nil
     let subtitle: String
     @ViewBuilder var content: Content
 
@@ -207,10 +223,17 @@ private struct Card<Content: View>: View {
                 Image(systemName: systemImage).foregroundStyle(.tint)
                 Text(title).font(.headline)
             }
-            Text(subtitle)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
+            VStack(alignment: .leading, spacing: 2) {
+                if let stat {
+                    Text(stat)
+                        .font(.title2.bold())
+                        .monospacedDigit()
+                }
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
             content
         }
         .padding()

@@ -582,7 +582,7 @@ struct SimilarListView: View {
                     ForEach(shown, id: \.self) { id in
                         AssetThumbnail(asset: model.asset(id), size: 48)
                             .frame(width: 48, height: 48)
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
                     }
                 }
                 .overlay(alignment: .bottomTrailing) {

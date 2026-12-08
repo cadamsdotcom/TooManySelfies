@@ -62,7 +62,6 @@
 			children = (
 				55D445FFF6222D29450DD167 /* TooManySelfiesApp.swift */,
 			);
-			name = App;
 			path = App;
 			sourceTree = "<group>";
 		};
@@ -76,7 +75,6 @@
 				E75314D1C454DE746032EFC1 /* RootView.swift */,
 				AFF07C8C34AA79159F21614E /* SimilarReviewView.swift */,
 			);
-			name = Views;
 			path = Views;
 			sourceTree = "<group>";
 		};
@@ -110,7 +108,6 @@
 			children = (
 				36ABEA75F4E5E8D3D969BF18 /* Models.swift */,
 			);
-			name = Models;
 			path = Models;
 			sourceTree = "<group>";
 		};
@@ -131,7 +128,6 @@
 				66D6807E645F0FB4A799EEF6 /* Views */,
 				AE775C658D38E334D091D291 /* Assets.xcassets */,
 			);
-			name = TooManySelfies;
 			path = TooManySelfies;
 			sourceTree = "<group>";
 		};
@@ -145,7 +141,6 @@
 				022AF3176E2C8AAE62BB92B6 /* PhotoAnalyzer.swift */,
 				87957F5F1A23607B74B51957 /* PlaceNames.swift */,
 			);
-			name = Services;
 			path = Services;
 			sourceTree = "<group>";
 		};
@@ -177,6 +172,11 @@
 			attributes = {
 				LastSwiftUpdateCheck = 1600;
 				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					B544ADB661136CC989B99541 = {
+						ProvisioningStyle = Automatic;
+					};
+				};
 			};
 			buildConfigurationList = FE0090000283A3528533DCF5 /* Build configuration list for PBXProject "TooManySelfies" */;
 			compatibilityVersion = "Xcode 3.2";
@@ -187,8 +187,6 @@
 				Base,
 			);
 			mainGroup = 7CD0B38892C831221B24A68C;
-			minimizedProjectReferenceProxies = 0;
-			preferredProjectObjectVersion = 100;
 			productRefGroup = 7474AE5317F523C663C81E22 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -248,6 +246,7 @@
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "TooManySelfies scans your library to find similar photos and large items. Your photos are analyzed on this iPhone and never uploaded.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
@@ -309,8 +308,7 @@
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_COMPILATION_MODE = wholemodule;
-				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_OPTIMIZATION_LEVEL = "-Owholemodule";
 				SWIFT_VERSION = 5.0;
 			};
 			name = Release;
@@ -329,6 +327,7 @@
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "TooManySelfies scans your library to find similar photos and large items. Your photos are analyzed on this iPhone and never uploaded.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
