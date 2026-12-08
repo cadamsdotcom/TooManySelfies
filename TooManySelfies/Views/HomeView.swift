@@ -154,10 +154,14 @@ struct HomeView: View {
             subtitle: "\(Format.plural(model.cartCount, "item")) · \(model.cartSizeText)"
         ) {
             NavigationLink(value: Route.checkout) {
-                Text("Check Out").frame(maxWidth: .infinity)
+                Text("Review & Delete").frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
             .tint(.red)
+            Text("Deleting moves items to Recently Deleted in Photos. You can recover them from there for 30 days.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
