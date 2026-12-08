@@ -216,7 +216,9 @@ private struct CartButton: View {
 
     var body: some View {
         if #available(iOS 26, *) {
-            link.badge(model.cartCount)
+            // The toolbar badge is only read when the item is created, so recreate it
+            // when the count changes or it shows a stale number.
+            link.badge(model.cartCount).id(model.cartCount)
         } else {
             link
         }
