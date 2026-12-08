@@ -126,7 +126,10 @@ struct HomeView: View {
     private var similarSubtitle: String {
         if !model.indexReady { return "Reading your library…" }
         if model.reviewGroupCount == 0 && model.skippedGroupCount == 0 {
-            return model.isScanning ? "Looking for similar photos…" : "Nothing to review"
+            if model.isScanning && !model.state.scanPaused { return "Looking for similar photos…" }
+            // Paused part-way: "nothing to review" would be a guess.
+            if model.state.scanPaused && model.scan.phase != .complete { return "No groups found yet" }
+            return "Nothing to review"
         }
         var text = "\(Format.plural(model.reviewGroupCount, "group")) to review"
         if model.skippedGroupCount > 0 { text += " · \(model.skippedGroupCount) skipped" }
