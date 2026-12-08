@@ -46,8 +46,7 @@ struct ActionButtonStyle: ButtonStyle {
                 .minimumScaleFactor(0.8)
                 .padding(.horizontal, 18)
                 .frame(minHeight: 50)
-                // Black, not white: white is hard to read on the orange end of the gradient.
-                .foregroundStyle(kind == .primary ? Color.black : Color.white)
+                .foregroundStyle(.white)
                 .background(fill, in: shape)
                 .contentShape(shape)
                 .opacity(isEnabled ? (pressed ? 0.7 : 1) : 0.4)
