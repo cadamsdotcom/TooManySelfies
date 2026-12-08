@@ -209,6 +209,8 @@ final class AppModel {
         index = newIndex
         indexReady = true
         updateLibraryLoaded()
+        await repairRecordsAfterDeletions()
+        if Task.isCancelled { return }
         pruneMissing()
         await regroupInBackground()
         if Task.isCancelled { return }
@@ -334,6 +336,24 @@ final class AppModel {
                 revision: PhotoAnalyzer.featurePrintRevision
             )
         }
+    }
+
+    /// Photos deleted since the last scan leave their neighbors' records pointing at them.
+    /// Those are patched here, so the neighbors don't all have to go through Vision again.
+    private func repairRecordsAfterDeletions() async {
+        let before = records
+        let library = index
+        let repairs = await Task.detached(priority: .userInitiated) {
+            RecordRepair.repairs(records: before, index: library)
+        }.value
+        guard !Task.isCancelled, !repairs.isEmpty else { return }
+        for (id, repaired) in repairs {
+            // Skip any record that was rewritten (by a download) while this was working.
+            guard let now = records[id], now.previousID == before[id]?.previousID,
+                  now.neighbors == before[id]?.neighbors else { continue }
+            records[id] = repaired
+        }
+        markDirty(.records)
     }
 
     private func pruneMissing() {
@@ -866,5 +886,54 @@ struct Grouper: @unchecked Sendable {
             relativeSharpness: maxSharpness > 0 ? r.sharpness / maxSharpness : nil,
             unavailable: r.failed || r.needsICloud
         )
+    }
+}
+
+/// Keeps scan results usable when photos are deleted.
+///
+/// A record holds the id of the photo before it in its burst and the visual distances to
+/// the few photos before that. Delete one of those and the record no longer lines up, which
+/// would send the whole burst back through Vision. But the distances to the photos that
+/// are left are still right, so the deleted photo's entry is dropped instead.
+enum RecordRepair {
+    /// New versions of the records that need changing; empty when nothing was deleted.
+    /// A record that can't be patched with certainty is left alone and gets re-analyzed.
+    static func repairs(records: [String: PhotoRecord], index: LibraryIndex) -> [String: PhotoRecord] {
+        let known = index.info
+        guard records.keys.contains(where: { known[$0] == nil }) else { return [:] }
+
+        var repairs: [String: PhotoRecord] = [:]
+        for burst in index.bursts {
+            for (i, id) in burst.enumerated() {
+                guard let record = records[id] else { continue }
+                // The photos it was compared with, nearest first, as they were when analyzed.
+                var compared: [String] = []
+                var cursor = record.previousID
+                while compared.count < record.neighbors.count, let earlier = cursor {
+                    compared.append(earlier)
+                    cursor = records[earlier]?.previousID
+                }
+                guard compared.count == record.neighbors.count,
+                      compared.contains(where: { known[$0] == nil }) else { continue }
+
+                var survivors: [String] = []
+                var distances: [Float] = []
+                for (k, earlier) in compared.enumerated() where known[earlier] != nil {
+                    survivors.append(earlier)
+                    distances.append(record.neighbors[k])
+                }
+                // Deleting can also split a burst, so only as far back as it now goes; and
+                // the survivors must be exactly the photos now before this one.
+                let count = min(survivors.count, i)
+                guard i == 0 || count > 0,
+                      (0..<count).allSatisfy({ survivors[$0] == burst[i - 1 - $0] }) else { continue }
+
+                var repaired = record
+                repaired.previousID = i == 0 ? nil : burst[i - 1]
+                repaired.neighbors = Array(distances.prefix(count))
+                repairs[id] = repaired
+            }
+        }
+        return repairs
     }
 }
