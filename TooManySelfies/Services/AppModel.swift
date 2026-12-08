@@ -38,7 +38,7 @@ final class AppModel {
 
     static let largeThreshold: Int64 = 50 * 1024 * 1024
     /// Scores this close count as a tie for Best (the explainer shows them as equal).
-    static let bestTieTolerance: Float = 0.01
+    nonisolated static let bestTieTolerance: Float = 0.01
 
     // MARK: Unobserved storage
 
@@ -47,6 +47,8 @@ final class AppModel {
     @ObservationIgnored private var sizes: [String: Int64]
     @ObservationIgnored private var scanTask: Task<Void, Never>?
     @ObservationIgnored private var scanGeneration = 0
+    /// Counts main-thread regroups, so a background one can tell it has been overtaken.
+    @ObservationIgnored private var regroupCount = 0
     @ObservationIgnored private var downloadTask: Task<Void, Never>?
     @ObservationIgnored private var dirty: Set<Persistence.File> = []
     @ObservationIgnored private var saveTask: Task<Void, Never>?
@@ -208,7 +210,8 @@ final class AppModel {
         indexReady = true
         updateLibraryLoaded()
         pruneMissing()
-        regroup()
+        await regroupInBackground()
+        if Task.isCancelled { return }
 
         // 2. Measure file sizes (fast-ish, cached).
         let missing = index.infos.filter { sizes[$0.id] == nil }.map(\.id)
@@ -230,7 +233,11 @@ final class AppModel {
 
         // 3. Analyze bursts, newest first.
         let totalPhotos = index.bursts.reduce(0) { $0 + $1.count }
-        let pending: [[String]] = Array(index.bursts.filter { !isAnalyzed($0) }.reversed())
+        let snapshot = grouper()
+        let pending: [[String]] = await Task.detached(priority: .userInitiated) {
+            Array(snapshot.index.bursts.filter { !snapshot.isAnalyzed($0) }.reversed())
+        }.value
+        if Task.isCancelled { return }
         let pendingPhotos = pending.reduce(0) { $0 + $1.count }
         guard pendingPhotos > 0 else {
             scan = ScanStatus(phase: .complete, done: totalPhotos, total: totalPhotos)
@@ -276,12 +283,14 @@ final class AppModel {
                 scan.eta = elapsed / Double(processed) * Double(max(0, scan.total - scan.done))
             }
             if Date().timeIntervalSince(lastRegroup) > 2 {
-                regroup()
+                await regroupInBackground()
+                if Task.isCancelled { return }
                 lastRegroup = Date()
             }
         }
 
-        regroup()
+        await regroupInBackground()
+        if Task.isCancelled { return }
         updateState { $0.lastFullScan = Date() }
         scan = ScanStatus(phase: .complete, done: totalPhotos, total: totalPhotos)
         updateLibraryLoaded()
@@ -290,16 +299,6 @@ final class AppModel {
             try? await Task.sleep(for: .seconds(4))
             self?.scanJustCompleted = false
         }
-    }
-
-    private func isAnalyzed(_ burst: [String]) -> Bool {
-        for (i, id) in burst.enumerated() {
-            guard let r = records[id] else { return false }
-            if r.previousID != (i == 0 ? nil : burst[i - 1]) { return false }
-            if r.revision != PhotoAnalyzer.featurePrintRevision { return false }
-            if let info = index.info[id], info.modified != r.modified { return false }
-        }
-        return true
     }
 
     /// How many earlier photos in a burst each photo is compared with.
@@ -363,98 +362,46 @@ final class AppModel {
         Float(1 - percent / 100)
     }
 
-    /// Groups = photos that look alike AND were taken close together, merged
-    /// transitively (union-find), so alternating angles (A, B, A, B) stay together.
-    /// Burst-mode shots (same `burstIdentifier`) always group.
+    /// Everything grouping reads, as a snapshot that can be worked on off the main thread.
+    private func grouper() -> Grouper {
+        Grouper(
+            index: index, records: records,
+            decisions: state.decisions, assetDecision: state.assetDecision,
+            threshold: Self.threshold(forPercent: state.similarityPercent),
+            window: state.timeWindow,
+            revision: PhotoAnalyzer.featurePrintRevision
+        )
+    }
+
+    /// Rebuilds the groups now, on the main thread. For user actions, which need the result
+    /// straight away; the scan uses `regroupInBackground`.
     func regroup() {
-        let threshold = Self.threshold(forPercent: state.similarityPercent)
-        let window = state.timeWindow
-        var result: [PhotoGroup] = []
-        for burst in index.bursts where isAnalyzed(burst) {
-            let n = burst.count
-            var parent = Array(0..<n)
-            func find(_ x: Int) -> Int {
-                var root = x
-                while parent[root] != root { root = parent[root] }
-                var node = x
-                while parent[node] != root {
-                    let next = parent[node]
-                    parent[node] = root
-                    node = next
-                }
-                return root
-            }
-            func union(_ a: Int, _ b: Int) {
-                let ra = find(a), rb = find(b)
-                if ra != rb { parent[max(ra, rb)] = min(ra, rb) }
-            }
+        regroupCount += 1
+        groups = grouper().groups()
+        groupsChanged()
+    }
 
-            let infos = burst.map { index.info[$0] }
-            for i in 1..<n {
-                guard let record = records[burst[i]], let date = infos[i]?.date else { continue }
-                for (k, distance) in record.neighbors.enumerated() {
-                    let j = i - 1 - k
-                    guard j >= 0, let other = infos[j]?.date else { break }
-                    if date.timeIntervalSince(other) > window { break }
-                    if distance <= threshold { union(i, j) }
-                }
-                if let burstID = infos[i]?.burstIdentifier {
-                    for j in 0..<i where infos[j]?.burstIdentifier == burstID { union(i, j) }
-                }
-            }
-
-            var components: [Int: [String]] = [:]
-            for i in 0..<n { components[find(i), default: []].append(burst[i]) }
-            for root in components.keys.sorted() {
-                if let ids = components[root], ids.count > 1 { result.append(makeGroup(ids)) }
-            }
-        }
-        result.sort { $0.date > $1.date }
+    /// Rebuilds the groups without holding up the UI: a whole-library pass that the scan
+    /// repeats every couple of seconds.
+    private func regroupInBackground() async {
+        let snapshot = grouper()
+        let started = regroupCount
+        let result = await Task.detached(priority: .userInitiated) { snapshot.groups() }.value
+        // A user action regrouped meanwhile with newer decisions: this result is stale.
+        guard !Task.isCancelled, regroupCount == started else { return }
         groups = result
+        groupsChanged()
+    }
+
+    private func groupsChanged() {
         iCloudOnlyCount = records.values.reduce(0) { $0 + ($1.needsICloud ? 1 : 0) }
         refreshSummaries()
     }
 
-    private func makeGroup(_ ids: [String]) -> PhotoGroup {
-        let maxSharp = ids.compactMap { records[$0]?.sharpness }.max() ?? 0
-        // Of the photos tied for the top score (within `bestTieTolerance`), the most recent
-        // is Best. `ids` is oldest first.
-        let scores = ids.map { score($0, maxSharp) }
-        let top = scores.max() ?? 0
-        let best = ids.indices.last { scores[$0] >= top - Self.bestTieTolerance }.map { ids[$0] } ?? ids[0]
-        let decisionID = ids.lazy.compactMap { self.state.assetDecision[$0] }.first
-        var status = decisionID.flatMap { state.decisions[$0]?.status } ?? .toReview
-        // Decisions saved before "kept" existed: done with nothing to delete is kept.
-        if status == .done, let keepers = decisionID.flatMap({ state.decisions[$0]?.keeperIDs }),
-           keepers.isSuperset(of: ids) {
-            status = .kept
-        }
-        return PhotoGroup(
-            id: ids[0],
-            memberIDs: ids,
-            date: index.info[ids[0]]?.date ?? .distantPast,
-            suggestedKeeperID: best,
-            maxSharpness: maxSharp,
-            decisionID: decisionID,
-            status: status
-        )
-    }
-
-    private func score(_ id: String, _ maxSharp: Float) -> Float {
-        scoreBreakdown(id, maxSharpness: maxSharp).total
-    }
-
     /// What a photo's "Best" score is made of. The score itself is computed from
     /// this, so the explanation can't drift from the real ranking.
-    func scoreBreakdown(_ id: String, maxSharpness maxSharp: Float) -> ScoreBreakdown {
-        guard let r = records[id] else { return ScoreBreakdown(analyzed: false) }
-        return ScoreBreakdown(
-            look: r.aesthetics,
-            faceQuality: r.faceQuality,
-            eyesClosed: r.eyesClosed,
-            relativeSharpness: maxSharp > 0 ? r.sharpness / maxSharp : nil,
-            unavailable: r.failed || r.needsICloud
-        )
+    func scoreBreakdown(_ id: String, maxSharpness: Float) -> ScoreBreakdown {
+        Grouper.breakdown(records[id], maxSharpness: maxSharpness)
     }
 
     /// Next group to review, newest first. Kept groups aren't offered again.
@@ -704,7 +651,8 @@ final class AppModel {
                 offset += burst.count
             }
             markDirty(.records)
-            regroup()
+            await regroupInBackground()
+            if Task.isCancelled { return }
         }
     }
 
@@ -810,5 +758,113 @@ final class AppModel {
         } else {
             Task.detached(priority: .utility) { write() }
         }
+    }
+}
+
+/// Builds the similar-photo groups from a snapshot of the library, scan records and
+/// decisions. A value with no ties to the model, so it can run off the main thread.
+struct Grouper: @unchecked Sendable {
+    let index: LibraryIndex
+    let records: [String: PhotoRecord]
+    let decisions: [String: GroupDecision]
+    let assetDecision: [String: String]
+    /// Feature-print distance at or under which two photos look alike.
+    let threshold: Float
+    /// Max seconds between two shots for them to be grouped.
+    let window: Double
+    let revision: Int
+
+    func isAnalyzed(_ burst: [String]) -> Bool {
+        for (i, id) in burst.enumerated() {
+            guard let r = records[id] else { return false }
+            if r.previousID != (i == 0 ? nil : burst[i - 1]) { return false }
+            if r.revision != revision { return false }
+            if let info = index.info[id], info.modified != r.modified { return false }
+        }
+        return true
+    }
+
+    /// Groups = photos that look alike AND were taken close together, merged
+    /// transitively (union-find), so alternating angles (A, B, A, B) stay together.
+    /// Burst-mode shots (same `burstIdentifier`) always group. Newest first.
+    func groups() -> [PhotoGroup] {
+        var result: [PhotoGroup] = []
+        for burst in index.bursts where isAnalyzed(burst) {
+            let n = burst.count
+            var parent = Array(0..<n)
+            func find(_ x: Int) -> Int {
+                var root = x
+                while parent[root] != root { root = parent[root] }
+                var node = x
+                while parent[node] != root {
+                    let next = parent[node]
+                    parent[node] = root
+                    node = next
+                }
+                return root
+            }
+            func union(_ a: Int, _ b: Int) {
+                let ra = find(a), rb = find(b)
+                if ra != rb { parent[max(ra, rb)] = min(ra, rb) }
+            }
+
+            let infos = burst.map { index.info[$0] }
+            for i in 1..<n {
+                guard let record = records[burst[i]], let date = infos[i]?.date else { continue }
+                for (k, distance) in record.neighbors.enumerated() {
+                    let j = i - 1 - k
+                    guard j >= 0, let other = infos[j]?.date else { break }
+                    if date.timeIntervalSince(other) > window { break }
+                    if distance <= threshold { union(i, j) }
+                }
+                if let burstID = infos[i]?.burstIdentifier {
+                    for j in 0..<i where infos[j]?.burstIdentifier == burstID { union(i, j) }
+                }
+            }
+
+            var components: [Int: [String]] = [:]
+            for i in 0..<n { components[find(i), default: []].append(burst[i]) }
+            for root in components.keys.sorted() {
+                if let ids = components[root], ids.count > 1 { result.append(makeGroup(ids)) }
+            }
+        }
+        result.sort { $0.date > $1.date }
+        return result
+    }
+
+    private func makeGroup(_ ids: [String]) -> PhotoGroup {
+        let maxSharp = ids.compactMap { records[$0]?.sharpness }.max() ?? 0
+        // Of the photos tied for the top score (within `bestTieTolerance`), the most recent
+        // is Best. `ids` is oldest first.
+        let scores = ids.map { Self.breakdown(records[$0], maxSharpness: maxSharp).total }
+        let top = scores.max() ?? 0
+        let best = ids.indices.last { scores[$0] >= top - AppModel.bestTieTolerance }.map { ids[$0] } ?? ids[0]
+        let decisionID = ids.lazy.compactMap { assetDecision[$0] }.first
+        var status = decisionID.flatMap { decisions[$0]?.status } ?? .toReview
+        // Decisions saved before "kept" existed: done with nothing to delete is kept.
+        if status == .done, let keepers = decisionID.flatMap({ decisions[$0]?.keeperIDs }),
+           keepers.isSuperset(of: ids) {
+            status = .kept
+        }
+        return PhotoGroup(
+            id: ids[0],
+            memberIDs: ids,
+            date: index.info[ids[0]]?.date ?? .distantPast,
+            suggestedKeeperID: best,
+            maxSharpness: maxSharp,
+            decisionID: decisionID,
+            status: status
+        )
+    }
+
+    static func breakdown(_ record: PhotoRecord?, maxSharpness: Float) -> ScoreBreakdown {
+        guard let r = record else { return ScoreBreakdown(analyzed: false) }
+        return ScoreBreakdown(
+            look: r.aesthetics,
+            faceQuality: r.faceQuality,
+            eyesClosed: r.eyesClosed,
+            relativeSharpness: maxSharpness > 0 ? r.sharpness / maxSharpness : nil,
+            unavailable: r.failed || r.needsICloud
+        )
     }
 }
