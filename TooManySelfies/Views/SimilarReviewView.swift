@@ -134,6 +134,11 @@ struct SimilarReviewView: View {
 
     private func badges(_ id: String, _ group: PhotoGroup) -> some View {
         HStack(spacing: 6) {
+            if let i = group.memberIDs.firstIndex(of: id) {
+                Badge(text: "\(i + 1)/\(group.memberIDs.count)", systemImage: "photo")
+                    .monospacedDigit()
+                    .accessibilityLabel("Photo \(i + 1) of \(group.memberIDs.count)")
+            }
             // Tap to see what the "Best" pick is based on.
             Button {
                 showScore = true
