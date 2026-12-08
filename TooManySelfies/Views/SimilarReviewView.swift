@@ -521,7 +521,22 @@ struct SimilarListView: View {
     var body: some View {
         let review = model.groups.filter { $0.status == .toReview }
         let skipped = model.groups.filter { $0.status == .skipped }
+        // Decided groups, "Keep All" ones included, so a decision can be looked at again.
+        let reviewed = model.groups.filter { $0.status == .done }
         List {
+            if !reviewed.isEmpty {
+                CollapsibleSection(title: "Reviewed", count: reviewed.count) {
+                    ForEach(reviewed) { group in
+                        row(group)
+                            .swipeActions {
+                                if let decisionID = group.decisionID {
+                                    Button("Review Again") { model.undoDecision(decisionID) }
+                                        .tint(.orange)
+                                }
+                            }
+                    }
+                }
+            }
             if !skipped.isEmpty {
                 CollapsibleSection(title: "Skipped", count: skipped.count) {
                     ForEach(skipped) { row($0) }
@@ -535,7 +550,7 @@ struct SimilarListView: View {
         }
         .listStyle(.plain)
         .overlay {
-            if review.isEmpty && skipped.isEmpty {
+            if review.isEmpty && skipped.isEmpty && reviewed.isEmpty {
                 ContentUnavailableView(
                     "Nothing to review",
                     systemImage: "square.on.square",
@@ -582,10 +597,17 @@ struct SimilarListView: View {
     private func row(_ group: PhotoGroup) -> some View {
         let shown = Array(group.memberIDs.prefix(3))
         let extra = group.memberIDs.count - shown.count
-        let keep = model.defaultKeepers(group)
-        let bytes = group.memberIDs
-            .filter { !keep.contains($0) }
-            .reduce(Int64(0)) { $0 + model.size($1) }
+        let detail: String
+        if group.status == .done, let decision = group.decisionID.flatMap({ model.state.decisions[$0] }) {
+            let kept = decision.keeperIDs.intersection(group.memberIDs).count
+            detail = "Keeping \(kept) of \(group.memberIDs.count)"
+        } else {
+            let keep = model.defaultKeepers(group)
+            let bytes = group.memberIDs
+                .filter { !keep.contains($0) }
+                .reduce(Int64(0)) { $0 + model.size($1) }
+            detail = "\(Format.plural(group.memberIDs.count, "photo")) · ~\(Format.bytes(bytes))"
+        }
         return NavigationLink(value: Route.similar(start: group.id)) {
             HStack(spacing: 12) {
                 HStack(spacing: 2) {
@@ -608,7 +630,7 @@ struct SimilarListView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(group.date.formatted(date: .abbreviated, time: .shortened))
                         .font(.subheadline)
-                    Text("\(Format.plural(group.memberIDs.count, "photo")) · ~\(Format.bytes(bytes))")
+                    Text(detail)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .monospacedDigit()

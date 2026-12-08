@@ -74,7 +74,8 @@ struct HomeView: View {
                 Text("Review").frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
-            .disabled(!model.libraryLoaded || model.reviewGroupCount + model.skippedGroupCount == 0)
+            // Enabled with nothing left to review too: reviewed groups can be reopened from the list.
+            .disabled(!model.libraryLoaded || model.groups.isEmpty)
         }
     }
 
