@@ -30,17 +30,19 @@ struct LargeItemsReviewView: View {
                         ZoomablePhoto(asset: asset)
                             .frame(maxHeight: .infinity)
                     }
+                    // Nothing is deleted here: "Mark" only adds it to the Review & Delete list.
+                    // An item opened to reconsider goes back afterwards, so no "& Next".
                     HStack(spacing: 12) {
                         Button {
                             decide(id, delete: false)
                         } label: {
-                            Text("Keep & \(then(id))").frame(maxWidth: .infinity)
+                            Text(id == revisiting ? "Keep" : "Keep & Next").frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.bordered)
                         Button {
                             decide(id, delete: true)
                         } label: {
-                            Text("Mark & \(then(id))").frame(maxWidth: .infinity)
+                            Text(id == revisiting ? "Mark For Deletion" : "Mark & Next").frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(.red)
@@ -137,10 +139,6 @@ struct LargeItemsReviewView: View {
             place = await PlaceNames.shared.name(for: [asset])
         }
     }
-
-    /// An item opened to reconsider goes back afterwards, so "Done" instead of "Next".
-    /// ("Mark" as in the similar review: it's only marked for the Review & Delete list.)
-    private func then(_ id: String) -> String { id == revisiting ? "Done" : "Next" }
 
     private func decide(_ id: String, delete: Bool) {
         model.markLarge(id, delete: delete)
