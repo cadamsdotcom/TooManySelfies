@@ -11,6 +11,8 @@ struct SimilarReviewView: View {
     @State private var keepers: Set<String> = []
     @State private var started = false
     @State private var place: String?
+    /// When the last double tap landed, so the single taps that are part of it are ignored.
+    @State private var lastDoubleTap = Date.distantPast
 
     private var group: PhotoGroup? { currentID.flatMap { model.group(id: $0) } }
 
@@ -54,11 +56,20 @@ struct SimilarReviewView: View {
             header(group)
 
             if let asset = model.asset(current) {
-                ZoomablePhoto(asset: asset)
-                    .onTapGesture(count: 2) { keepers = [current] }
-                    .onTapGesture { toggle(current) }
-                    .overlay(alignment: .topLeading) { badges(current, group) }
-                    .overlay(alignment: .bottom) { keepPill(current) }
+                ZoomablePhoto(
+                    asset: asset,
+                    onTap: {
+                        guard Date().timeIntervalSince(lastDoubleTap) > 0.4 else { return }
+                        toggle(current)
+                    },
+                    onDoubleTap: {
+                        lastDoubleTap = Date()
+                        keepers = [current]
+                    }
+                )
+                // The badges and pill swallow taps, so only the photo itself toggles.
+                .overlay(alignment: .topLeading) { badges(current, group).blocksTaps() }
+                .overlay(alignment: .bottom) { keepPill(current).blocksTaps() }
                     .frame(maxHeight: .infinity)
             } else {
                 Spacer()
@@ -98,13 +109,9 @@ struct SimilarReviewView: View {
     }
 
     private func header(_ group: PhotoGroup) -> some View {
-        let left = model.reviewCount(inMonthOf: group.date)
         let kept = keepers.intersection(group.memberIDs).count
-        let text = group.status == .skipped
-            ? "Skipped earlier"
-            : "\(left) left this month · \(model.reviewGroupCount) to review in total"
         return VStack(spacing: 2) {
-            Text(text)
+            ReviewProgressText(group: group)
             Text("Keeping \(kept) of \(group.memberIDs.count)")
                 .fontWeight(.semibold)
         }
@@ -257,6 +264,28 @@ struct SimilarReviewView: View {
                 return
             }
         }
+    }
+}
+
+/// "3 left this month · 120 to review in total". Its own view so that toggling
+/// keepers doesn't recount the month's groups.
+private struct ReviewProgressText: View {
+    @Environment(AppModel.self) private var model
+    let group: PhotoGroup
+
+    var body: some View {
+        if group.status == .skipped {
+            Text("Skipped earlier")
+        } else {
+            Text("\(model.reviewCount(inMonthOf: group.date)) left this month · \(model.reviewGroupCount) to review in total")
+        }
+    }
+}
+
+private extension View {
+    /// Taps here go nowhere, instead of through to the photo underneath.
+    func blocksTaps() -> some View {
+        contentShape(Rectangle()).onTapGesture {}
     }
 }
 

@@ -32,6 +32,9 @@ struct AssetThumbnail: View {
 /// Zoom is kept when the asset changes, so you can scrub a burst while zoomed on a face.
 struct ZoomablePhoto: View {
     let asset: PHAsset
+    /// Taps on the picture itself (not the space around it).
+    var onTap: (() -> Void)? = nil
+    var onDoubleTap: (() -> Void)? = nil
     @Environment(\.displayScale) private var displayScale
     @State private var image: UIImage?
     @State private var zoom: CGFloat = 1
@@ -46,6 +49,7 @@ struct ZoomablePhoto: View {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFit()
+                        .modifier(PhotoTaps(onTap: onTap, onDoubleTap: onDoubleTap))
                         .scaleEffect(zoom)
                         .offset(offset)
                 } else {
@@ -103,6 +107,25 @@ struct ZoomablePhoto: View {
             baseZoom = 1
             offset = .zero
             baseOffset = .zero
+        }
+    }
+}
+
+/// Single and double tap without the usual wait: the single tap fires at once
+/// (rather than after the double-tap timeout), and the double tap fires as well
+/// on the second tap. Callers make the double tap win.
+private struct PhotoTaps: ViewModifier {
+    let onTap: (() -> Void)?
+    let onDoubleTap: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if onTap == nil && onDoubleTap == nil {
+            content
+        } else {
+            content
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) { onDoubleTap?() }
+                .simultaneousGesture(TapGesture().onEnded { onTap?() })
         }
     }
 }
