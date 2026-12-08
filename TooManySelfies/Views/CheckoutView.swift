@@ -41,7 +41,13 @@ struct CheckoutView: View {
                                 } content: {
                                     // A tap anywhere (thumbnails included) opens the group;
                                     // a swipe still scrolls the thumbnails.
-                                    CheckoutGroupRow(decisionID: decisionID)
+                                    HStack {
+                                        CheckoutGroupRow(decisionID: decisionID)
+                                        // Matches the arrow on the NavigationLink rows below.
+                                        Image(systemName: "chevron.right")
+                                            .font(.footnote.weight(.semibold))
+                                            .foregroundStyle(.tertiary)
+                                    }
                                         .contentShape(Rectangle())
                                         .onTapGesture {
                                             if let groupID = model.groupID(forDecision: decisionID) {
