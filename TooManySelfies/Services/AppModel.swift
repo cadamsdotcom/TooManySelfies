@@ -106,7 +106,14 @@ final class AppModel {
     }
 
     /// The library has been read and file sizes measured, so lists and totals are complete.
-    var libraryLoaded: Bool { indexReady && scan.phase != .indexing && scan.phase != .measuring }
+    /// Stored, and only written when it flips, so views that read it aren't redrawn on
+    /// every progress tick of `scan`.
+    private(set) var libraryLoaded = false
+
+    private func updateLibraryLoaded() {
+        let loaded = indexReady && scan.phase != .indexing && scan.phase != .measuring
+        if loaded != libraryLoaded { libraryLoaded = loaded }
+    }
 
     var cartCount: Int { state.cart.count }
     /// True until every cart item's file size is known, so the total isn't shown as a partial sum.
@@ -191,11 +198,15 @@ final class AppModel {
 
     private func runScan() async {
         // 1. Index the library (fast: metadata only).
-        if !indexReady { scan = ScanStatus(phase: .indexing) }
+        if !indexReady {
+            scan = ScanStatus(phase: .indexing)
+            updateLibraryLoaded()
+        }
         let newIndex = await Task.detached(priority: .userInitiated) { LibraryIndex.build() }.value
         if Task.isCancelled { return }
         index = newIndex
         indexReady = true
+        updateLibraryLoaded()
         pruneMissing()
         regroup()
 
@@ -203,6 +214,7 @@ final class AppModel {
         let missing = index.infos.filter { sizes[$0.id] == nil }.map(\.id)
         if !missing.isEmpty {
             scan = ScanStatus(phase: .measuring, done: 0, total: missing.count)
+            updateLibraryLoaded()
             for chunk in missing.chunked(into: 300) {
                 let assets = chunk.compactMap { index.assets[$0] }
                 let measured = await Task.detached(priority: .utility) {
@@ -222,14 +234,17 @@ final class AppModel {
         let pendingPhotos = pending.reduce(0) { $0 + $1.count }
         guard pendingPhotos > 0 else {
             scan = ScanStatus(phase: .complete, done: totalPhotos, total: totalPhotos)
+            updateLibraryLoaded()
             return
         }
         if state.scanPaused {
             scan = ScanStatus(phase: .idle, done: totalPhotos - pendingPhotos, total: totalPhotos)
+            updateLibraryLoaded()
             return
         }
 
         scan = ScanStatus(phase: .analyzing, done: totalPhotos - pendingPhotos, total: totalPhotos)
+        updateLibraryLoaded()
         let start = Date()
         var processed = 0
         var lastRegroup = Date()
@@ -269,6 +284,7 @@ final class AppModel {
         regroup()
         updateState { $0.lastFullScan = Date() }
         scan = ScanStatus(phase: .complete, done: totalPhotos, total: totalPhotos)
+        updateLibraryLoaded()
         scanJustCompleted = true
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(4))

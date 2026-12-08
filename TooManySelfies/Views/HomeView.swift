@@ -24,7 +24,9 @@ struct HomeView: View {
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("TooManySelfies")
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { menu }
+            ToolbarItem(placement: .topBarTrailing) {
+                HomeMenu(showSensitivity: $showSensitivity, confirmRescan: $confirmRescan, confirmClear: $confirmClear)
+            }
         }
         .sheet(isPresented: $showSensitivity) {
             SensitivitySheet()
@@ -194,10 +196,18 @@ struct HomeView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
+}
 
-    // MARK: Menu
+/// The ☰ menu. Its own view so it only redraws when something it shows changes: as part
+/// of `HomeView` it was rebuilt on every scan progress tick, and a menu rebuilt while it's
+/// being opened doesn't open.
+private struct HomeMenu: View {
+    @Environment(AppModel.self) private var model
+    @Binding var showSensitivity: Bool
+    @Binding var confirmRescan: Bool
+    @Binding var confirmClear: Bool
 
-    private var menu: some View {
+    var body: some View {
         Menu {
             if let last = model.state.lastFullScan {
                 Text("Last scan: \(last.formatted(date: .abbreviated, time: .shortened))")
