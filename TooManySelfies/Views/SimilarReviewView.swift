@@ -92,8 +92,13 @@ struct SimilarReviewView: View {
                 .scrollDisabled(zoomed)
                 .id(group.id)
                 .onChange(of: current) { zoomed = false }
+                // Selection changed from outside the pager (scrub bar, timeline, thumbnail
+                // tap): jump straight there, with no paging animation.
                 .onChange(of: current, initial: true) {
-                    if pageID != current { withAnimation(.snappy) { pageID = current } }
+                    guard pageID != current else { return }
+                    var instant = Transaction()
+                    instant.disablesAnimations = true
+                    withTransaction(instant) { pageID = current }
                 }
                 // Only user scrolls feed back, not the animation from syncing to `selection`.
                 .onScrollPhaseChange { _, phase in
