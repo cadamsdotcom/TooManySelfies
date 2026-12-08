@@ -27,6 +27,35 @@ struct PhotoRecord: Codable {
     var revision: Int
 }
 
+/// The parts of a photo's score when picking the "Best" of a group. Highest total wins.
+struct ScoreBreakdown {
+    static let faceWeight: Float = 1.5
+    static let eyesClosedPenalty: Float = 1
+    static let sharpnessWeight: Float = 0.6
+    static let unavailablePenalty: Float = 5
+    static let unanalyzedScore: Float = -10
+
+    var analyzed = true
+    /// Vision aesthetics score (-1...1), when available.
+    var look: Float?
+    /// Mean face-capture quality (0...1); nil when no faces were found.
+    var faceQuality: Float?
+    var eyesClosed = false
+    /// Sharpness as a fraction of the group's sharpest photo (0...1).
+    var relativeSharpness: Float?
+    /// Couldn't be analyzed properly (only in iCloud, or failed).
+    var unavailable = false
+
+    var lookPoints: Float { look ?? 0 }
+    var facePoints: Float { (faceQuality ?? 0) * Self.faceWeight }
+    var eyesPoints: Float { eyesClosed ? -Self.eyesClosedPenalty : 0 }
+    var sharpnessPoints: Float { (relativeSharpness ?? 0) * Self.sharpnessWeight }
+    var unavailablePoints: Float { unavailable ? -Self.unavailablePenalty : 0 }
+    var total: Float {
+        analyzed ? lookPoints + facePoints + eyesPoints + sharpnessPoints + unavailablePoints : Self.unanalyzedScore
+    }
+}
+
 enum GroupStatus: String, Codable {
     case toReview, skipped, done
 }

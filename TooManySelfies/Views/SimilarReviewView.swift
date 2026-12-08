@@ -13,6 +13,7 @@ struct SimilarReviewView: View {
     @State private var place: String?
     /// Bumped on each long-press, for its haptic.
     @State private var longPresses = 0
+    @State private var showScore = false
 
     private var group: PhotoGroup? { currentID.flatMap { model.group(id: $0) } }
 
@@ -121,8 +122,20 @@ struct SimilarReviewView: View {
 
     private func badges(_ id: String, _ group: PhotoGroup) -> some View {
         HStack(spacing: 6) {
-            if id == group.suggestedKeeperID {
-                Badge(text: "Best", systemImage: "star.fill", color: .yellow)
+            // Tap to see what the "Best" pick is based on.
+            Button {
+                showScore = true
+            } label: {
+                if id == group.suggestedKeeperID {
+                    Badge(text: "Best", systemImage: "star.fill", color: .yellow)
+                } else {
+                    Badge(text: "Why not Best?", systemImage: "info.circle")
+                }
+            }
+            .buttonStyle(.plain)
+            .popover(isPresented: $showScore) {
+                BestExplainer(group: group, id: id)
+                    .presentationCompactAdaptation(.popover)
             }
             if model.record(id)?.eyesClosed == true {
                 Badge(text: "Eyes closed?", systemImage: "eye.slash", color: .orange)
@@ -262,6 +275,135 @@ struct SimilarReviewView: View {
                 return
             }
         }
+    }
+}
+
+/// Explains the "Best" pick: this photo's score, part by part, next to the Best
+/// photo's (or, for the Best photo, next to the runner-up's).
+private struct BestExplainer: View {
+    @Environment(AppModel.self) private var model
+    let group: PhotoGroup
+    let id: String
+
+    var body: some View {
+        let scores = Dictionary(uniqueKeysWithValues: group.memberIDs.map {
+            ($0, model.scoreBreakdown($0, maxSharpness: group.maxSharpness))
+        })
+        let ranked = group.memberIDs.sorted { (scores[$0]?.total ?? 0) > (scores[$1]?.total ?? 0) }
+        let isBest = id == group.suggestedKeeperID
+        let otherID = isBest ? ranked.first { $0 != id } : group.suggestedKeeperID
+        let this = scores[id] ?? ScoreBreakdown(analyzed: false)
+        let other = otherID.flatMap { scores[$0] }
+        let rank = (ranked.firstIndex(of: id) ?? 0) + 1
+
+        VStack(alignment: .leading, spacing: 10) {
+            Text(isBest ? "Why this one is Best" : "Why this one isn't Best")
+                .font(.headline)
+            Text(summary(this: this, other: other, isBest: isBest))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if this.analyzed {
+                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
+                    GridRow {
+                        Text("")
+                        Text("This").gridColumnAlignment(.trailing)
+                        Text(isBest ? "Next" : "Best").gridColumnAlignment(.trailing)
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    Divider()
+                    row("Faces", faceDetail(this), this.facePoints, other?.facePoints)
+                    row("Eyes", eyesDetail(this), this.eyesPoints, other?.eyesPoints)
+                    row("Sharpness", sharpnessDetail(this), this.sharpnessPoints, other?.sharpnessPoints)
+                    row("Overall look", lookDetail(this), this.lookPoints, other?.lookPoints)
+                    if this.unavailable || other?.unavailable == true {
+                        row("Not analyzed", this.unavailable ? "Only in iCloud, or failed" : "—",
+                            this.unavailablePoints, other?.unavailablePoints)
+                    }
+                    Divider()
+                    GridRow {
+                        Text("Total").fontWeight(.semibold)
+                        points(this.total).fontWeight(.semibold)
+                        points(other?.total).fontWeight(.semibold)
+                    }
+                }
+            }
+
+            Text("Rank \(rank) of \(group.memberIDs.count). Points add up and the highest total is Best. Faces count most, then sharpness; closed eyes lose a point.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding()
+        .frame(width: 330)
+    }
+
+    private func row(_ name: String, _ detail: String, _ mine: Float, _ theirs: Float?) -> some View {
+        GridRow {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name).font(.subheadline)
+                Text(detail).font(.caption2).foregroundStyle(.secondary)
+            }
+            points(mine)
+            points(theirs).foregroundStyle(.secondary)
+        }
+    }
+
+    private func points(_ value: Float?) -> some View {
+        let text: String
+        if let value {
+            text = abs(value) < 0.005 ? "0" : String(format: "%+.2f", value).replacingOccurrences(of: "-", with: "−")
+        } else {
+            text = "—"
+        }
+        return Text(text).font(.subheadline).monospacedDigit()
+    }
+
+    private func faceDetail(_ s: ScoreBreakdown) -> String {
+        guard let q = s.faceQuality else { return "No faces found" }
+        return "\(Int((q * 100).rounded()))% face quality: focus, light, pose"
+    }
+
+    private func eyesDetail(_ s: ScoreBreakdown) -> String {
+        if s.eyesClosed { return "Look closed" }
+        return s.faceQuality == nil ? "No faces found" : "Open"
+    }
+
+    private func sharpnessDetail(_ s: ScoreBreakdown) -> String {
+        guard let r = s.relativeSharpness else { return "Not measured" }
+        if r >= 0.995 { return "Sharpest in the group" }
+        return "\(Int((r * 100).rounded()))% as sharp as the sharpest"
+    }
+
+    private func lookDetail(_ s: ScoreBreakdown) -> String {
+        guard s.look != nil else { return "Not available on this iOS" }
+        return "Apple's rating of composition and exposure"
+    }
+
+    /// One sentence on the biggest difference between the winner and the loser.
+    private func summary(this: ScoreBreakdown, other: ScoreBreakdown?, isBest: Bool) -> String {
+        guard this.analyzed else { return "This photo hasn't been analyzed yet, so it can't be Best." }
+        guard let other else { return "It's the only photo that could be scored." }
+        let winner = isBest ? this : other
+        let loser = isBest ? other : this
+        if abs(winner.total - loser.total) < 0.01 {
+            return isBest
+                ? "It's tied with the next one; it was picked as the earlier photo."
+                : "It's tied with Best; Best was picked as the earlier photo."
+        }
+        let reasons: [(String, Float)] = [
+            ("better-captured faces", winner.facePoints - loser.facePoints),
+            ("eyes being open", winner.eyesPoints - loser.eyesPoints),
+            ("sharpness", winner.sharpnessPoints - loser.sharpnessPoints),
+            ("overall look", winner.lookPoints - loser.lookPoints),
+            ("being fully analyzed", winner.unavailablePoints - loser.unavailablePoints),
+        ]
+        let main = reasons.max { $0.1 < $1.1 }!.0
+        return isBest
+            ? "It beats the next best mainly on \(main)."
+            : "Best beats it mainly on \(main)."
     }
 }
 

@@ -386,13 +386,20 @@ final class AppModel {
     }
 
     private func score(_ id: String, _ maxSharp: Float) -> Float {
-        guard let r = records[id] else { return -10 }
-        var s = r.aesthetics ?? 0
-        if let fq = r.faceQuality { s += fq * 1.5 }
-        if r.eyesClosed { s -= 1 }
-        if maxSharp > 0 { s += 0.6 * r.sharpness / maxSharp }
-        if r.failed || r.needsICloud { s -= 5 }
-        return s
+        scoreBreakdown(id, maxSharpness: maxSharp).total
+    }
+
+    /// What a photo's "Best" score is made of. The score itself is computed from
+    /// this, so the explanation can't drift from the real ranking.
+    func scoreBreakdown(_ id: String, maxSharpness maxSharp: Float) -> ScoreBreakdown {
+        guard let r = records[id] else { return ScoreBreakdown(analyzed: false) }
+        return ScoreBreakdown(
+            look: r.aesthetics,
+            faceQuality: r.faceQuality,
+            eyesClosed: r.eyesClosed,
+            relativeSharpness: maxSharp > 0 ? r.sharpness / maxSharp : nil,
+            unavailable: r.failed || r.needsICloud
+        )
     }
 
     /// Next group to review: unreviewed groups newest first, then skipped ones.
