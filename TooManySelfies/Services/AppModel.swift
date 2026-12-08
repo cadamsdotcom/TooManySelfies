@@ -688,10 +688,7 @@ final class AppModel {
                 maxConcurrent: Self.downloadsInFlight
             ) { [weak self] position, outcome in
                 guard pendingIDs.contains(flat[position]) else { return }
-                await MainActor.run {
-                    self?.download?.done += 1
-                    if outcome.analysis == nil { self?.download?.failed += 1 }
-                }
+                await self?.countDownloaded(failed: outcome.analysis == nil)
             }
             if Task.isCancelled { return }
 
@@ -709,6 +706,11 @@ final class AppModel {
             markDirty(.records)
             regroup()
         }
+    }
+
+    private func countDownloaded(failed: Bool) {
+        download?.done += 1
+        if failed { download?.failed += 1 }
     }
 
     // MARK: - Summaries
