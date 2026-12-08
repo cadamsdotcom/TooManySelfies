@@ -388,7 +388,8 @@ final class AppModel {
 
     private func makeGroup(_ ids: [String]) -> PhotoGroup {
         let maxSharp = ids.compactMap { records[$0]?.sharpness }.max() ?? 0
-        let best = ids.max { score($0, maxSharp) < score($1, maxSharp) } ?? ids[0]
+        // `ids` is oldest first; `<=` lets a later photo win a tie, so the most recent is Best.
+        let best = ids.max { score($0, maxSharp) <= score($1, maxSharp) } ?? ids[0]
         let decisionID = ids.lazy.compactMap { self.state.assetDecision[$0] }.first
         let status = decisionID.flatMap { state.decisions[$0]?.status } ?? .toReview
         return PhotoGroup(
