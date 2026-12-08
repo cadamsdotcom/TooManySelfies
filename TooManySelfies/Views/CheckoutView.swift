@@ -9,7 +9,7 @@ struct CheckoutView: View {
 
     var body: some View {
         let cart = model.state.cart
-        let decisionIDs = orderedUnique(cart.compactMap(\.decisionID))
+        let decisionIDs = model.cartDecisionIDs()
         let large = cart.filter { $0.source == .large }
 
         Group {
@@ -163,10 +163,6 @@ struct CheckoutView: View {
         return parts.joined(separator: " · ")
     }
 
-    private func orderedUnique(_ values: [String]) -> [String] {
-        var seen = Set<String>()
-        return values.filter { seen.insert($0).inserted }
-    }
 }
 
 private struct CheckoutGroupRow: View {

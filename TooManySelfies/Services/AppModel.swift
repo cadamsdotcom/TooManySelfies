@@ -563,8 +563,21 @@ final class AppModel {
     func members(ofDecision decisionID: String) -> [String] {
         guard let d = state.decisions[decisionID] else { return [] }
         return d.memberIDs
-            .filter { index.info[$0] != nil }
-            .sorted { (index.info[$0]?.date ?? .distantPast) < (index.info[$1]?.date ?? .distantPast) }
+            .compactMap { id in index.position[id].map { (id, $0) } }
+            .sorted { $0.1 < $1.1 }
+            .map(\.0)
+    }
+
+    /// The cart's similar-group decisions, newest first like the review order.
+    func cartDecisionIDs() -> [String] {
+        var oldest: [String: Int] = [:]
+        for item in state.cart {
+            guard let d = item.decisionID, let members = state.decisions[d]?.memberIDs else { continue }
+            if oldest[d] == nil {
+                oldest[d] = members.compactMap { index.position[$0] }.min() ?? -1
+            }
+        }
+        return oldest.sorted { $0.value > $1.value }.map(\.key)
     }
 
     /// Deletes everything in the cart in one batch. iOS asks the user to confirm;

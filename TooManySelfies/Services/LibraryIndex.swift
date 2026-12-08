@@ -21,6 +21,7 @@ struct AssetInfo {
 struct LibraryIndex: @unchecked Sendable {
     var infos: [AssetInfo] = []          // oldest first
     var info: [String: AssetInfo] = [:]
+    var position: [String: Int] = [:]    // index into `infos`: chronological, with a stable tie-break
     var assets: [String: PHAsset] = [:]
     var bursts: [[String]] = []          // oldest first, each burst oldest first
 
@@ -43,6 +44,7 @@ struct LibraryIndex: @unchecked Sendable {
         index.infos.reserveCapacity(result.count)
         index.info.reserveCapacity(result.count)
         index.assets.reserveCapacity(result.count)
+        index.position.reserveCapacity(result.count)
 
         result.enumerateObjects { asset, _, _ in
             let info = AssetInfo(
@@ -56,6 +58,7 @@ struct LibraryIndex: @unchecked Sendable {
                 burstIdentifier: asset.burstIdentifier,
                 isShared: asset.sourceType.contains(.typeCloudShared)
             )
+            index.position[info.id] = index.infos.count
             index.infos.append(info)
             index.info[info.id] = info
             index.assets[info.id] = asset
