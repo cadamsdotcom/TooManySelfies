@@ -4,7 +4,8 @@ import SwiftUI
 
 /// Steps through the biggest photos and videos, largest first.
 struct LargeItemsReviewView: View {
-    /// The item to show first; the rest follow largest first, wrapping round.
+    /// Opened from a list row: review just this item, then go back.
+    /// nil (Start Review): step through every large item, largest first.
     var startID: String? = nil
     @Environment(AppModel.self) private var model
     @State private var queue: [String] = []
@@ -12,8 +13,6 @@ struct LargeItemsReviewView: View {
     @State private var history: [String] = []
     @State private var loaded = false
     @State private var place: String?
-    /// An already-decided item opened to reconsider; deciding it goes back.
-    @State private var revisiting: String?
 
     private var currentID: String? { position < queue.count ? queue[position] : nil }
 
@@ -30,25 +29,22 @@ struct LargeItemsReviewView: View {
                         ZoomablePhoto(asset: asset)
                             .frame(maxHeight: .infinity)
                     }
+                    // Laid out like the similar review's Skip / Mark & Next bar.
                     // Nothing is deleted here: "Mark" only adds it to the Review & Delete list.
-                    // An item opened to reconsider goes back afterwards, so no "& Next".
                     HStack(spacing: 12) {
-                        Button {
-                            decide(id, delete: false)
-                        } label: {
-                            Text(id == revisiting ? "Keep" : "Keep & Next").frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.bordered)
+                        Button("Keep") { decide(id, delete: false) }
+                            .buttonStyle(.bordered)
                         Button {
                             decide(id, delete: true)
                         } label: {
-                            Text(id == revisiting ? "Mark For Deletion" : "Mark & Next").frame(maxWidth: .infinity)
+                            Text("Mark For Deletion").frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(.red)
                     }
                     .controlSize(.large)
-                    .padding()
+                    .padding(.horizontal)
+                    .padding(.bottom, 8)
                 }
             } else if loaded {
                 ContentUnavailableView {
@@ -82,17 +78,8 @@ struct LargeItemsReviewView: View {
         }
         .onAppear {
             guard !loaded else { return }
-            let all = model.largeQueue()
-            if let startID, let i = all.firstIndex(of: startID) {
-                queue = Array(all[i...] + all[..<i])
-            } else if let startID, model.state.keptLarge.contains(startID) || model.isInCart(startID) {
-                // A kept item (from the list) or one in the cart (from checkout): show it
-                // first so it can be reconsidered; deciding it goes back.
-                queue = [startID] + all
-                revisiting = startID
-            } else {
-                queue = all
-            }
+            // Opened from a list row: just that item, then back. Start Review: the whole queue.
+            queue = startID.map { [$0] } ?? model.largeQueue()
             loaded = true
         }
     }
@@ -142,7 +129,7 @@ struct LargeItemsReviewView: View {
 
     private func decide(_ id: String, delete: Bool) {
         model.markLarge(id, delete: delete)
-        if id == revisiting {
+        if startID != nil {
             _ = model.path.popLast()
             return
         }
@@ -191,7 +178,8 @@ struct LargeItemsListView: View {
                                        description: Text("No items over 50 MB left to review."))
             }
         }
-        .safeAreaInset(edge: .bottom) {
+        // Pinned above the list, so it stays put while scrolling.
+        .safeAreaInset(edge: .top) {
             NavigationLink(value: Route.large(start: nil)) {
                 Text("Start Review").frame(maxWidth: .infinity)
             }

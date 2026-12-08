@@ -2,7 +2,8 @@ import SwiftUI
 
 /// Steps through similar-photo groups one at a time.
 struct SimilarReviewView: View {
-    /// The group to show first; nil starts at the next one to review.
+    /// Opened by tapping a group in a list: review it, then go back.
+    /// nil (Start Review): step through every group to review, newest first.
     var startID: String? = nil
     @Environment(AppModel.self) private var model
     @State private var currentID: String?
@@ -217,8 +218,8 @@ struct SimilarReviewView: View {
     private func bottomBar(_ group: PhotoGroup) -> some View {
         let deleteCount = group.memberIDs.count - keepers.intersection(group.memberIDs).count
         // Nothing is deleted here: photos are only marked for the Review & Delete list.
-        // A group opened from checkout goes back there, so "Done" instead of "Next".
-        let then = group.status == .done ? "Done" : "Next"
+        // A group opened by tapping it in a list goes back there, so "Done" instead of "Next".
+        let then = startID != nil ? "Done" : "Next"
         let title: String
         if deleteCount == 0 {
             title = "Keep All & \(then)"
@@ -312,8 +313,8 @@ struct SimilarReviewView: View {
     }
 
     private func apply(_ group: PhotoGroup) {
-        // An already-decided group (opened from checkout): save and go back.
-        let revisiting = group.status == .done
+        // Opened by tapping it in a list (Similar photos or checkout): save and go back.
+        let revisiting = startID != nil
         history.append(group.id)
         model.applyGroup(group, keepers: keepers.intersection(group.memberIDs))
         if revisiting {
@@ -324,7 +325,7 @@ struct SimilarReviewView: View {
     }
 
     private func skip(_ group: PhotoGroup) {
-        let revisiting = group.status == .done
+        let revisiting = startID != nil
         history.append(group.id)
         model.skipGroup(group)
         if revisiting {
@@ -526,7 +527,8 @@ struct SimilarListView: View {
                 )
             }
         }
-        .safeAreaInset(edge: .bottom) {
+        // Pinned above the list, so it stays put while scrolling.
+        .safeAreaInset(edge: .top) {
             NavigationLink(value: Route.similar(start: nil)) {
                 Text("Start Review").frame(maxWidth: .infinity)
             }
