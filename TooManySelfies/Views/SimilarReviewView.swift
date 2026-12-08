@@ -450,14 +450,14 @@ struct SimilarListView: View {
         let review = model.groups.filter { $0.status == .toReview }
         let skipped = model.groups.filter { $0.status == .skipped }
         List {
+            if !skipped.isEmpty {
+                CollapsibleSection(title: "Skipped", count: skipped.count) {
+                    ForEach(skipped) { row($0) }
+                }
+            }
             ForEach(byMonth(review), id: \.start) { month in
                 Section(month.start.formatted(.dateTime.month(.wide).year())) {
                     ForEach(month.groups) { row($0) }
-                }
-            }
-            if !skipped.isEmpty {
-                Section("Skipped") {
-                    ForEach(skipped) { row($0) }
                 }
             }
         }

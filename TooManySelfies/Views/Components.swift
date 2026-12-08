@@ -242,3 +242,31 @@ private struct CartButton: View {
         .accessibilityLabel("Review and delete, \(model.cartCount) items")
     }
 }
+
+/// A list section whose header toggles its rows. Starts collapsed.
+struct CollapsibleSection<Content: View>: View {
+    let title: String
+    let count: Int
+    @ViewBuilder var content: Content
+    @State private var expanded = false
+
+    var body: some View {
+        Section {
+            if expanded { content }
+        } header: {
+            Button {
+                withAnimation { expanded.toggle() }
+            } label: {
+                HStack {
+                    Text("\(title) (\(count))")
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .rotationEffect(.degrees(expanded ? 90 : 0))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(expanded ? "Collapses the section" : "Expands the section")
+        }
+    }
+}
