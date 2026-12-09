@@ -65,10 +65,6 @@ struct HomeView: View {
                             .foregroundStyle(.secondary)
                             .monospacedDigit()
                         Spacer()
-                        if model.state.scanPaused {
-                            Button { model.togglePause() } label: { Text("Resume").tallerHitArea() }
-                                .font(.footnote.weight(.semibold))
-                        }
                     }
                 }
             }
@@ -137,9 +133,7 @@ struct HomeView: View {
     private var similarSubtitle: String {
         if !model.indexReady { return "Reading your library…" }
         if model.reviewGroupCount == 0 && model.keptGroupCount == 0 {
-            if model.isScanning && !model.state.scanPaused { return "Looking for similar photos…" }
-            // Paused part-way: "nothing to review" would be a guess.
-            if model.state.scanPaused && model.scan.phase != .complete { return "No groups found yet" }
+            if model.isScanning { return "Looking for similar photos…" }
             return "Nothing to review"
         }
         var text = "\(Format.plural(model.reviewGroupCount, "group")) to review"
@@ -210,12 +204,6 @@ private struct HomeMenu: View {
         Menu {
             if let last = model.state.lastFullScan {
                 Text("Last scan: \(last.formatted(date: .abbreviated, time: .shortened))")
-            }
-            Button(
-                model.state.scanPaused ? "Resume Scanning" : "Pause Scanning",
-                systemImage: model.state.scanPaused ? "play" : "pause"
-            ) {
-                model.togglePause()
             }
             // These two wait for the library: it's already being read, and the settings
             // sheet would report "0 groups".

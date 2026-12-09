@@ -127,8 +127,7 @@ final class AppModel {
 
     // MARK: - Scanning
 
-    /// Reads the library and measures sizes, then analyzes photos unless scanning is paused.
-    /// Pausing only holds back the analysis: lists and totals still need the library read.
+    /// Reads the library and measures sizes, then analyzes photos.
     func startScan() {
         guard isAuthorized, scanTask == nil else { return }
         scanGeneration += 1
@@ -150,13 +149,6 @@ final class AppModel {
         scanGeneration += 1
         isScanning = false
         updateIdleTimer()
-    }
-
-    func togglePause() {
-        updateState { $0.scanPaused.toggle() }
-        // Restarted either way: when pausing, the new run stops short of the analysis.
-        stopScan()
-        startScan()
     }
 
     func rescanEverything() {
@@ -246,12 +238,6 @@ final class AppModel {
             updateLibraryLoaded()
             return
         }
-        if state.scanPaused {
-            scan = ScanStatus(phase: .idle, done: totalPhotos - pendingPhotos, total: totalPhotos)
-            updateLibraryLoaded()
-            return
-        }
-
         scan = ScanStatus(phase: .analyzing, done: totalPhotos - pendingPhotos, total: totalPhotos)
         updateLibraryLoaded()
         let start = Date()
@@ -714,12 +700,6 @@ final class AppModel {
     // MARK: - Status text
 
     var scanStatusText: String? {
-        // Paused with nothing left to analyze isn't worth mentioning.
-        if state.scanPaused, scan.phase != .complete {
-            return scan.total > 0
-                ? "Scanning paused · \(Format.number(scan.done)) of \(Format.number(scan.total))"
-                : "Scanning paused"
-        }
         switch scan.phase {
         case .idle:
             return nil

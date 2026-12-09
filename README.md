@@ -34,10 +34,11 @@ Similarity analysis needs a real device. The Simulator lacks parts of Vision.
 - Only photos in "bursts" (each taken within 60 s of the one before) are analyzed. A photo with nothing taken within a minute of it can't have a near-duplicate.
 - Each photo is compared with up to 10 earlier photos in its burst. Two photos group when they **look alike** (similarity %, default 70%) **and** were **taken close together** (time between shots, default 10 s). Matches are merged transitively (union-find), so alternating angles stay in one group. Burst-mode shots always group. Change both settings under **☰ › Similarity Settings**; they regroup instantly, without rescanning.
 - **Best shot** = aesthetics score + 1.5 × face quality + sharpness bonus − a penalty for closed eyes (`AppModel.score(_:_:)`).
-- **iCloud:** analysis uses the small copy Photos keeps on the device even with Optimize Storage on, so most photos need no download. Photos with no usable local copy are counted on Home, with an on-demand **Download** (3 at a time, with progress and Pause).
+- **iCloud:** analysis uses the small copy Photos keeps on the device even with Optimize Storage on, so most photos need no download. Photos with no usable local copy are counted on Home, with an on-demand **Download** (3 at a time, with progress and Stop).
 - Includes **iCloud Shared Library** photos. These are flagged in checkout, because deleting them removes them for everyone.
 - Sizes come from `PHAssetResource`'s `fileSize` value (undocumented, but widely used). When Photos reports no size (common for iCloud-only originals), the size is estimated and shown with "≈".
 - Vision runs on its own dispatch queue, and every Photos request has a timeout, so a stuck request can't stall the scan.
+- Scanning runs whenever the app is open; there's no pause. It stops when the app goes to the background and picks up where it left off when it returns.
 - Scan results are cached in Application Support. A photo is re-analyzed if it's edited, or if an iOS update changes Vision's feature-print revision.
 
 Lessons borrowed from [DupeRemover](https://github.com/MatRanc/DupeRemover) and [PhotoDelete](https://github.com/01MVP/PhotoDelete).
