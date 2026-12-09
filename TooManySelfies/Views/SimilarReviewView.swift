@@ -82,10 +82,7 @@ struct SimilarReviewView: View {
                                 ZoomablePhoto(
                                     asset: asset,
                                     onTap: { toggle(id) },
-                                    onLongPress: {
-                                        longPresses += 1
-                                        keepers = [id]
-                                    },
+                                    onLongPress: { keepOnly(id) },
                                     isCurrent: id == current,
                                     onZoomChange: { if id == current { zoomed = $0 } },
                                     accessibilityText: photoDescription(id, group, favorites: favorites)
@@ -121,10 +118,18 @@ struct SimilarReviewView: View {
                 }
                 .sensoryFeedback(.impact, trigger: longPresses)
                 .sensoryFeedback(.selection, trigger: toggles)
-                // The badges and pill swallow taps, so only the photo itself toggles.
+                // The badges swallow taps rather than letting them through to the photo.
                 .overlay(alignment: .topLeading) { badges(current, group).blocksTaps() }
-                // The pill only shows the state; VoiceOver reads it as part of the photo.
-                .overlay(alignment: .bottom) { keepPill(current).blocksTaps().accessibilityHidden(true) }
+                // The pill takes the same tap and hold as the photo. VoiceOver reads it,
+                // and offers both actions, as part of the photo.
+                .overlay(alignment: .bottom) {
+                    keepPill(current)
+                        .modifier(PhotoTaps(
+                            onTap: { toggle(current) },
+                            onLongPress: { keepOnly(current) }
+                        ))
+                        .accessibilityHidden(true)
+                }
                     .frame(maxHeight: .infinity)
             } else {
                 Spacer()
@@ -339,6 +344,11 @@ struct SimilarReviewView: View {
     private func toggle(_ id: String) {
         toggles += 1
         if keepers.contains(id) { keepers.remove(id) } else { keepers.insert(id) }
+    }
+
+    private func keepOnly(_ id: String) {
+        longPresses += 1
+        keepers = [id]
     }
 
     private func apply(_ group: PhotoGroup, keeping kept: Set<String>) {

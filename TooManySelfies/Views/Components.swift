@@ -217,7 +217,8 @@ struct ZoomablePhoto: View {
 }
 
 /// Tap and long-press on the picture. A quick tap fires as soon as the finger lifts.
-private struct PhotoTaps: ViewModifier {
+/// Also used by controls over the photo that take the same touches as it does.
+struct PhotoTaps: ViewModifier {
     let onTap: (() -> Void)?
     let onLongPress: (() -> Void)?
 
