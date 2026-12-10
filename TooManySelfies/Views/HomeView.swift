@@ -177,7 +177,8 @@ struct HomeView: View {
     private var largeSubtitle: String {
         if !model.summariesReady { return "Reading your library…" }
         if model.scan.phase == .measuring { return "Measuring file sizes…" }
-        return "\(Format.plural(model.largeCount, "item")) over \(Format.bytes(model.state.largeMinBytes))"
+        if model.largeCount == 0 { return "Nothing to review" }
+        return "\(Format.plural(model.largeCount, "item")) over \(Format.bytes(model.state.largeMinBytes)) to review"
     }
 
     private var largeStat: CardStat {
@@ -193,9 +194,7 @@ struct HomeView: View {
             stat: model.cartSizeLoading ? .loading : .value(model.cartSizeText),
             // Not "up to": this is what's on the list, not an estimate of what could be.
             statLabel: "Frees",
-            subtitle: model.cartSizeLoading
-                ? "\(Format.plural(model.cartCount, "item")) · \(model.cartSizeText)"
-                : Format.plural(model.cartCount, "item")
+            subtitle: "\(Format.plural(model.cartCount, "item")) ready for final review"
         ) {
             NavigationLink(value: Route.checkout) {
                 Text("Review & Delete").frame(maxWidth: .infinity)
