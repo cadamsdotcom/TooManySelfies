@@ -11,6 +11,11 @@ enum Theme {
         colors: [Color(red: 0.431, green: 0.486, blue: 0.973), Color(red: 0.333, green: 0.376, blue: 0.890)],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
+    /// The app icon's background (#FF9A5A to #FF3D7F), for tiles drawn to sit beside it.
+    static let coral = LinearGradient(
+        colors: [Color(red: 1, green: 0.604, blue: 0.353), Color(red: 1, green: 0.239, blue: 0.498)],
+        startPoint: .topLeading, endPoint: .bottomTrailing
+    )
     /// The gradient's midpoint, for surfaces that only take one colour, like tinted glass.
     static let brandTint = Color(red: 0.382, green: 0.431, blue: 0.932)
     static let buttonRadius: CGFloat = 14

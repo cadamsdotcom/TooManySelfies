@@ -152,13 +152,11 @@ struct HomeView: View {
 
     private var similarSubtitle: String {
         if !model.summariesReady { return "Reading your library…" }
-        if model.reviewGroupCount == 0 && model.keptGroupCount == 0 {
+        if model.reviewGroupCount == 0 {
             if model.isScanning { return "Looking for similar photos…" }
             return "Nothing to review"
         }
-        var text = "\(Format.plural(model.reviewGroupCount, "group")) to review"
-        if model.keptGroupCount > 0 { text += " · \(model.keptGroupCount) kept" }
-        return text
+        return "\(Format.plural(model.reviewGroupCount, "group")) to review"
     }
 
     private var largeCard: some View {
@@ -179,9 +177,7 @@ struct HomeView: View {
     private var largeSubtitle: String {
         if !model.summariesReady { return "Reading your library…" }
         if model.scan.phase == .measuring { return "Measuring file sizes…" }
-        var text = "\(Format.plural(model.largeCount, "item")) over \(Format.bytes(model.state.largeMinBytes))"
-        if model.keptLargeCount > 0 { text += " · \(model.keptLargeCount) kept" }
-        return text
+        return "\(Format.plural(model.largeCount, "item")) over \(Format.bytes(model.state.largeMinBytes))"
     }
 
     private var largeStat: CardStat {
@@ -193,7 +189,7 @@ struct HomeView: View {
     private var cartCard: some View {
         Card(
             title: "Ready to delete",
-            icon: .symbol("trash.fill", tile: .red),
+            icon: .symbol("trash.fill"),
             stat: model.cartSizeLoading ? .loading : .value(model.cartSizeText),
             // Not "up to": this is what's on the list, not an estimate of what could be.
             statLabel: "Frees",
@@ -247,8 +243,8 @@ private struct HomeMenu: View {
 private enum CardIcon {
     /// A picture in the app icon's style, from the asset catalog.
     case image(String)
-    /// A symbol in white on a coloured tile, the same size and shape as the pictures.
-    case symbol(String, tile: Color)
+    /// A symbol in white on the app icon's coral, the same size and shape as the pictures.
+    case symbol(String)
 }
 
 /// A card's headline number (a size).
@@ -270,17 +266,19 @@ private struct Card<Content: View>: View {
     @ViewBuilder var content: Content
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.displayScale) private var displayScale
 
-    /// The same for every card, so the titles line up down the screen.
-    @ScaledMetric(relativeTo: .title3) private var iconWidth = 36
+    /// 48pt at the default text size, which puts its top level with the top of the size's
+    /// label ("FREE UP TO"). The same for every card, so the titles line up down the screen.
+    @ScaledMetric(relativeTo: .title3) private var iconWidth: CGFloat = 48
 
     /// The name and the size are set the same, so they read as one line.
     private static var figureFont: Font { .title3.weight(.semibold) }
-    private let iconGap: CGFloat = 8
+    private let iconGap: CGFloat = 12
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 16) {
                 if typeSize.isAccessibilitySize {
                     // No room for the size across from the name: it goes underneath.
                     HStack(alignment: .firstTextBaseline, spacing: iconGap) {
@@ -318,8 +316,8 @@ private struct Card<Content: View>: View {
         tile
             .frame(width: iconWidth, height: iconWidth)
             .clipShape(RoundedRectangle(cornerRadius: iconWidth * 0.225, style: .continuous))
-            .alignmentGuide(.lastTextBaseline) { $0[VerticalAlignment.center] + capHeight / 2 }
-            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + capHeight / 2 }
+            .alignmentGuide(.lastTextBaseline) { $0[VerticalAlignment.center] + capHeight / 2 + lift }
+            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + capHeight / 2 + lift }
             .accessibilityHidden(true)
     }
 
@@ -328,16 +326,20 @@ private struct Card<Content: View>: View {
         switch icon {
         case .image(let name):
             Image(name).resizable().interpolation(.high)
-        case .symbol(let name, let color):
-            color.overlay {
+        case .symbol(let name):
+            Rectangle().fill(Theme.coral).overlay {
                 Image(systemName: name)
                     .resizable()
                     .scaledToFit()
                     .foregroundStyle(.white)
-                    .padding(iconWidth * 0.24)
+                    .frame(width: iconWidth * 28 / 48, height: iconWidth * 28 / 48)
             }
         }
     }
+
+    /// Four pixels up from dead centre on the capitals: centred exactly, the icon reads as
+    /// low, since it reaches far below the baseline where the text has nothing.
+    private var lift: CGFloat { 4 / displayScale }
 
     /// The height of the name's capitals, at the current text size.
     private var capHeight: CGFloat {
@@ -349,12 +351,14 @@ private struct Card<Content: View>: View {
         Text(title).font(Self.figureFont)
     }
 
+    /// A row of its own under the icon, name and size, centred across the card.
     private var subtitleText: some View {
         Text(subtitle)
             .font(.subheadline)
             .foregroundStyle(.secondary)
             .monospacedDigit()
-            .padding(.leading, iconWidth + iconGap)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
     }
 
     /// The label is set apart by size, case and spacing rather than a colour of its own.
