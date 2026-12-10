@@ -396,6 +396,32 @@ private struct CartButton: View {
     }
 }
 
+/// A heading inside a list that runs on past it: "Needs Review (321)" above what's
+/// offered for review, "Before cutoff (5,678)" where that stops.
+struct ListMarker: View {
+    let title: String
+    let count: Int
+    var detail: String? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("\(title) (\(Format.number(count)))")
+                .font(.headline)
+                .monospacedDigit()
+            if let detail {
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 8)
+        .listRowSeparator(.hidden, edges: .top)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
 /// A list section whose header toggles its rows. Starts collapsed.
 struct CollapsibleSection<Content: View>: View {
     let title: String
@@ -411,7 +437,7 @@ struct CollapsibleSection<Content: View>: View {
                 withAnimation { expanded.toggle() }
             } label: {
                 HStack {
-                    Text("\(title) (\(count))")
+                    Text("\(title) (\(Format.number(count)))")
                     Spacer()
                     Image(systemName: "chevron.right")
                         .rotationEffect(.degrees(expanded ? 90 : 0))

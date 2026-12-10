@@ -7,7 +7,11 @@ struct RootView: View {
     var body: some View {
         @Bindable var bindable = model
         Group {
-            if model.isAuthorized {
+            if !model.state.introDone {
+                OnboardingIntroView()
+            } else if model.isAuthorized && !model.state.firstReadDone {
+                LibraryReadingView()
+            } else if model.isAuthorized {
                 NavigationStack(path: $bindable.path) {
                     HomeView()
                         .navigationDestination(for: Route.self) { route in

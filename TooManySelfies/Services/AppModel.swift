@@ -36,7 +36,6 @@ final class AppModel {
     /// How many photos the last finished download couldn't fetch. They stay "only in iCloud".
     private(set) var downloadFailedCount = 0
 
-    static let largeThreshold: Int64 = 50 * 1024 * 1024
     /// Scores this close count as a tie for Best (the explainer shows them as equal).
     nonisolated static let bestTieTolerance: Float = 0.01
 
@@ -58,6 +57,21 @@ final class AppModel {
         state = Persistence.load(AppState.self, file: .state) ?? AppState()
         records = Persistence.load([String: PhotoRecord].self, file: .records) ?? [:]
         sizes = Persistence.load([String: Int64].self, file: .sizes) ?? [:]
+        setDefaultCutoffIfNeeded()
+    }
+
+    /// The first launch's default: review similar photos from the last 30 days.
+    /// A fixed date, so it doesn't creep forward and hide groups left for later.
+    private func setDefaultCutoffIfNeeded() {
+        guard state.similarCutoff == nil else { return }
+        updateState { $0.similarCutoff = Self.defaultSimilarCutoff() }
+    }
+
+    /// 30 days before today, at the start of the day.
+    static func defaultSimilarCutoff() -> Date {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        return calendar.date(byAdding: .day, value: -30, to: today) ?? today
     }
 
     var isAuthorized: Bool { authStatus == .authorized || authStatus == .limited }
@@ -167,8 +181,29 @@ final class AppModel {
         sizes = [:]
         state = AppState()
         Persistence.deleteAll()
+        setDefaultCutoffIfNeeded()
         regroup()
         startScan()
+    }
+
+    /// Similar groups older than this day stop being offered for review.
+    func setSimilarCutoff(_ date: Date) {
+        updateState { $0.similarCutoff = Calendar.current.startOfDay(for: date) }
+        refreshSummaries()
+    }
+
+    /// Items under this size stop being offered for review as large items.
+    func setLargeMinimum(_ bytes: Int64) {
+        updateState { $0.largeMinBytes = bytes }
+        refreshSummaries()
+    }
+
+    func finishIntro() {
+        updateState { $0.introDone = true }
+    }
+
+    func finishFirstRead() {
+        updateState { $0.firstReadDone = true }
     }
 
     func setSimilarity(percent: Double) {
@@ -406,15 +441,20 @@ final class AppModel {
         Grouper.breakdown(records[id], maxSharpness: maxSharpness)
     }
 
-    /// Next group to review, newest first. Kept groups aren't offered again.
+    /// Undecided and recent enough to be offered for review.
+    func needsReview(_ group: PhotoGroup) -> Bool {
+        group.status == .toReview && group.date >= (state.similarCutoff ?? .distantPast)
+    }
+
+    /// Next group to review, newest first. Kept groups and ones before the cutoff aren't offered.
     func nextGroup(after currentID: String?) -> PhotoGroup? {
-        groups.first { $0.status == .toReview && $0.id != currentID }
+        groups.first { needsReview($0) && $0.id != currentID }
     }
 
     func reviewMonths() -> [(start: Date, count: Int)] {
         let calendar = Calendar.current
         var counts: [Date: Int] = [:]
-        for g in groups where g.status == .toReview {
+        for g in groups where needsReview(g) {
             let month = calendar.dateInterval(of: .month, for: g.date)?.start ?? g.date
             counts[month, default: 0] += 1
         }
@@ -423,13 +463,13 @@ final class AppModel {
 
     func reviewCount(inMonthOf date: Date) -> Int {
         groups.filter {
-            $0.status == .toReview && Calendar.current.isDate($0.date, equalTo: date, toGranularity: .month)
+            needsReview($0) && Calendar.current.isDate($0.date, equalTo: date, toGranularity: .month)
         }.count
     }
 
     func firstReviewGroup(inMonthOf date: Date) -> PhotoGroup? {
         groups.first {
-            $0.status == .toReview && Calendar.current.isDate($0.date, equalTo: date, toGranularity: .month)
+            needsReview($0) && Calendar.current.isDate($0.date, equalTo: date, toGranularity: .month)
         }
     }
 
@@ -493,7 +533,19 @@ final class AppModel {
         let inCart = Set(state.cart.map(\.assetID))
         return sizes
             .filter {
-                abs($0.value) >= Self.largeThreshold && index.info[$0.key] != nil
+                abs($0.value) >= state.largeMinBytes && index.info[$0.key] != nil
+                    && !state.keptLarge.contains($0.key) && !inCart.contains($0.key)
+            }
+            .sorted { abs($0.value) > abs($1.value) }
+            .map(\.key)
+    }
+
+    /// Undecided items under the size cutoff, largest first: the rest of the library.
+    func belowCutoffLargeItems() -> [String] {
+        let inCart = Set(state.cart.map(\.assetID))
+        return sizes
+            .filter {
+                abs($0.value) < state.largeMinBytes && index.info[$0.key] != nil
                     && !state.keptLarge.contains($0.key) && !inCart.contains($0.key)
             }
             .sorted { abs($0.value) > abs($1.value) }
@@ -666,7 +718,7 @@ final class AppModel {
     // MARK: - Summaries
 
     func refreshSummaries() {
-        let review = groups.filter { $0.status == .toReview }
+        let review = groups.filter { needsReview($0) }
         reviewGroupCount = review.count
         keptGroupCount = groups.filter { $0.status == .kept }.count
         reclaimableBytes = review.reduce(Int64(0)) { sum, g in
@@ -678,7 +730,7 @@ final class AppModel {
         var count = 0
         var bytes: Int64 = 0
         var estimates = false
-        for (id, raw) in sizes where abs(raw) >= Self.largeThreshold {
+        for (id, raw) in sizes where abs(raw) >= state.largeMinBytes {
             guard index.info[id] != nil, !inCart.contains(id), !state.keptLarge.contains(id) else { continue }
             count += 1
             bytes += abs(raw)

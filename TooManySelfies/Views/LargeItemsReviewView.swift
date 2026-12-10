@@ -143,10 +143,12 @@ struct LargeItemsReviewView: View {
     }
 }
 
-/// Every item over 50 MB, largest first, before stepping through them one at a time.
+/// Every item, largest first, before stepping through the big ones one at a time.
+/// Those under the size cutoff follow below a marker; Start Review leaves them out.
 struct LargeItemsListView: View {
     @Environment(AppModel.self) private var model
     @State private var items: [String] = []
+    @State private var smaller: [String] = []
     @State private var kept: [String] = []
 
     var body: some View {
@@ -162,19 +164,24 @@ struct LargeItemsListView: View {
                     }
                 }
             }
-            if kept.isEmpty {
+            if !items.isEmpty {
+                ListMarker(title: "Needs Review", count: items.count)
                 ForEach(items, id: \.self) { row($0) }
-            } else {
-                Section("To review") {
-                    ForEach(items, id: \.self) { row($0) }
-                }
+            }
+            if !smaller.isEmpty {
+                ListMarker(
+                    title: "Below size cutoff",
+                    count: smaller.count,
+                    detail: "Smaller than \(Format.bytes(model.state.largeMinBytes)). Not part of Start Review."
+                )
+                ForEach(smaller, id: \.self) { row($0) }
             }
         }
         .listStyle(.plain)
         .overlay {
-            if items.isEmpty && kept.isEmpty {
+            if items.isEmpty && smaller.isEmpty && kept.isEmpty {
                 ContentUnavailableView("Nothing to review", systemImage: "externaldrive",
-                                       description: Text("No items over 50 MB left to review."))
+                                       description: Text("No items left to review."))
             }
         }
         // Pinned above the list, so it stays put while scrolling.
@@ -192,13 +199,18 @@ struct LargeItemsListView: View {
         .toolbar {
             CartToolbarItem()
         }
-        // largeCount changes whenever an item is kept, deleted or undone, or the library changes.
+        // Between them these change whenever an item is kept, marked for deletion or undone,
+        // the size cutoff moves, or the library changes.
         .onAppear(perform: reload)
         .onChange(of: model.largeCount, reload)
+        .onChange(of: model.keptLargeCount, reload)
+        .onChange(of: model.cartCount, reload)
+        .onChange(of: model.state.largeMinBytes, reload)
     }
 
     private func reload() {
         items = model.largeQueue()
+        smaller = model.belowCutoffLargeItems()
         kept = model.keptLargeItems()
     }
 

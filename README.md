@@ -4,6 +4,13 @@ A personal iPhone app for cleaning up the photo library:
 
 - **Similar photos**: groups near-duplicate shots (bursts, selfies from slightly different angles, someone blinking) and suggests the best one. It uses Apple's Vision framework, entirely on the device.
 - **Large items**: steps through your biggest photos and videos, largest first.
+
+On first launch it explains itself, shows the two settings that decide what you're asked to review, and reads your library before Home appears:
+
+- **Review from** (default: 30 days before first launch): similar groups older than this are listed under "Before cutoff" and left out of Start Review.
+- **Minimum size** (default: 200 MB): smaller items are listed under "Below size cutoff" and left out of Start Review.
+
+Both can be changed later under **☰ › Settings**. Items past either cutoff can still be opened from the lists and decided one at a time.
 - **Checkout**: everything you mark goes into a cart. You review it, then delete it in one batch. iOS confirms the deletion, and the items stay recoverable in Recently Deleted for 30 days.
 
 ## Run it on your iPhone
@@ -32,7 +39,7 @@ Similarity analysis needs a real device. The Simulator lacks parts of Vision.
 | Screens | `Views/` |
 
 - Only photos in "bursts" (each taken within 60 s of the one before) are analyzed. A photo with nothing taken within a minute of it can't have a near-duplicate.
-- Each photo is compared with up to 10 earlier photos in its burst. Two photos group when they **look alike** (similarity %, default 70%) **and** were **taken close together** (time between shots, default 10 s). Matches are merged transitively (union-find), so alternating angles stay in one group. Burst-mode shots always group. Change both settings under **☰ › Similarity Settings**; they regroup instantly, without rescanning.
+- Each photo is compared with up to 10 earlier photos in its burst. Two photos group when they **look alike** (similarity %, default 70%) **and** were **taken close together** (time between shots, default 10 s). Matches are merged transitively (union-find), so alternating angles stay in one group. Burst-mode shots always group. Change both settings under **☰ › Settings**; they regroup instantly, without rescanning.
 - **Best shot** = aesthetics score + 1.5 × face quality + sharpness bonus − a penalty for closed eyes (`AppModel.score(_:_:)`).
 - **iCloud:** analysis uses the small copy Photos keeps on the device even with Optimize Storage on, so most photos need no download. Photos with no usable local copy are counted on Home, with an on-demand **Download** (3 at a time, with progress and Stop).
 - Includes **iCloud Shared Library** photos. These are flagged in checkout, because deleting them removes them for everyone.
@@ -49,7 +56,7 @@ The icon is drawn as SVG in `Design/`. There are three concepts: `icon-a-stack.s
 
 The shared face and card drawings (with shading) live in `Design/shared-defs.svgfrag`. The more realistic colour experiments are kept in `Design/experiments/`, which has its own generator (`make_stack_realistic.py`) and renders; they are not used by the app.
 
-To change any icon by hand, edit an SVG and render it to a 1024×1024 PNG, either by exporting from any SVG editor or with `node Design/render-icons.js Design Design` (needs Node and Playwright). Then replace `TooManySelfies/Assets.xcassets/AppIcon.appiconset/AppIcon.png`. iOS icons must be opaque, with no transparency, and iOS rounds the corners itself.
+To change any icon by hand, edit an SVG and render it to a 1024×1024 PNG, either by exporting from any SVG editor or with `node Design/render-icons.js Design Design` (needs Node and Playwright). Then replace `TooManySelfies/Assets.xcassets/AppIcon.appiconset/AppIcon.png`, and its copy in `AppIconImage.imageset` (the icon shown on the welcome screens). iOS icons must be opaque, with no transparency, and iOS rounds the corners itself.
 
 ## Regenerating the Xcode project
 

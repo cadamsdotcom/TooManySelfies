@@ -542,9 +542,15 @@ struct SimilarListView: View {
     @State private var scrub = ScrubState()
 
     var body: some View {
-        let review = model.groups.filter { $0.status == .toReview }
+        let review = model.groups.filter { model.needsReview($0) }
+        let older = model.groups.filter { $0.status == .toReview && !model.needsReview($0) }
         let kept = model.groups.filter { $0.status == .kept }
-        let months = byMonth(review)
+        // One run of months, newest first. The cutoff can fall inside a month, which then
+        // appears on both sides of the "Before cutoff" marker.
+        let reviewMonths = byMonth(review)
+        let olderMonths = byMonth(older)
+        let months = reviewMonths + olderMonths
+        let cutoff = model.state.similarCutoff
         ScrollViewReader { proxy in
             List {
                 if !kept.isEmpty {
@@ -560,7 +566,22 @@ struct SimilarListView: View {
                         }
                     }
                 }
-                ForEach(months, id: \.start) { month in
+                if !review.isEmpty {
+                    ListMarker(title: "Needs Review", count: review.count)
+                }
+                ForEach(reviewMonths, id: \.start) { month in
+                    Section(month.start.formatted(.dateTime.month(.wide).year())) {
+                        ForEach(month.groups) { row($0) }
+                    }
+                }
+                if !older.isEmpty {
+                    ListMarker(
+                        title: "Before cutoff",
+                        count: older.count,
+                        detail: cutoff.map { "Older than \($0.formatted(date: .abbreviated, time: .omitted)). Not part of Start Review." }
+                    )
+                }
+                ForEach(olderMonths, id: \.start) { month in
                     Section(month.start.formatted(.dateTime.month(.wide).year())) {
                         ForEach(month.groups) { row($0) }
                     }
@@ -606,7 +627,7 @@ struct SimilarListView: View {
                 }
             }
             .overlay {
-                if review.isEmpty && kept.isEmpty {
+                if months.isEmpty && kept.isEmpty {
                     ContentUnavailableView(
                         "Nothing to review",
                         systemImage: "square.on.square",
@@ -632,7 +653,7 @@ struct SimilarListView: View {
                     // The same button as in the review; here it scrolls to the month.
                     if months.count > 1 {
                         Menu {
-                            ForEach(months, id: \.start) { month in
+                            ForEach(Array(months.enumerated()), id: \.offset) { _, month in
                                 Button("\(month.start.formatted(.dateTime.month(.wide).year())) · \(month.groups.count)") {
                                     if let first = month.groups.first { proxy.scrollTo(first.id, anchor: .top) }
                                 }

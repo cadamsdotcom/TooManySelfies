@@ -73,7 +73,8 @@ struct HomeView: View {
                 Text("Review").frame(maxWidth: .infinity)
             }
             .buttonStyle(.action)
-            .disabled(!model.libraryLoaded || model.reviewGroupCount + model.keptGroupCount == 0)
+            // Groups whose photos are all on the delete list aren't in the list.
+            .disabled(!model.libraryLoaded || !model.groups.contains { $0.status != .done })
         }
     }
 
@@ -152,14 +153,14 @@ struct HomeView: View {
                 Text("Review").frame(maxWidth: .infinity)
             }
             .buttonStyle(.action)
-            .disabled(!model.libraryLoaded || model.largeCount + model.keptLargeCount == 0)
+            .disabled(!model.libraryLoaded)
         }
     }
 
     private var largeSubtitle: String {
         if !model.indexReady { return "Reading your library…" }
         if model.scan.phase == .measuring { return "Measuring file sizes…" }
-        var text = "\(Format.plural(model.largeCount, "item")) over 50 MB"
+        var text = "\(Format.plural(model.largeCount, "item")) over \(Format.bytes(model.state.largeMinBytes))"
         if model.keptLargeCount > 0 { text += " · \(model.keptLargeCount) kept" }
         return text
     }
@@ -209,7 +210,7 @@ private struct HomeMenu: View {
             // sheet would report "0 groups".
             Button("Rescan Entire Library", systemImage: "arrow.clockwise") { confirmRescan = true }
                 .disabled(!model.libraryLoaded)
-            Button("Similarity Settings…", systemImage: "slider.horizontal.3") { showSensitivity = true }
+            Button("Settings…", systemImage: "slider.horizontal.3") { showSensitivity = true }
                 .disabled(!model.libraryLoaded)
             Divider()
             Button("Clear App Data", systemImage: "xmark.bin", role: .destructive) { confirmClear = true }
@@ -264,6 +265,8 @@ struct SensitivitySheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                CutoffSettings()
+
                 Section {
                     HStack {
                         Text("Look alike")
@@ -282,6 +285,8 @@ struct SensitivitySheet: View {
                     }
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                } header: {
+                    Text("Similar photos")
                 } footer: {
                     Text("How alike two photos must look to be grouped.")
                 }
@@ -305,7 +310,7 @@ struct SensitivitySheet: View {
                         .monospacedDigit()
                 }
             }
-            .navigationTitle("Similarity Settings")
+            .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
