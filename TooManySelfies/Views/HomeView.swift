@@ -53,7 +53,7 @@ struct HomeView: View {
     private var similarCard: some View {
         Card(
             title: "Similar photos",
-            systemImage: "square.on.square",
+            icon: .image("AppIconImage"),
             stat: similarStat,
             subtitle: similarSubtitle
         ) {
@@ -164,7 +164,7 @@ struct HomeView: View {
     private var largeCard: some View {
         Card(
             title: "Large items",
-            systemImage: "externaldrive",
+            icon: .image("LargeItemsIcon"),
             stat: largeStat,
             subtitle: largeSubtitle
         ) {
@@ -193,7 +193,7 @@ struct HomeView: View {
     private var cartCard: some View {
         Card(
             title: "Ready to delete",
-            systemImage: "trash",
+            icon: .symbol("trash.fill", tile: .red),
             stat: model.cartSizeLoading ? .loading : .value(model.cartSizeText),
             // Not "up to": this is what's on the list, not an estimate of what could be.
             statLabel: "Frees",
@@ -243,6 +243,14 @@ private struct HomeMenu: View {
     }
 }
 
+/// What sits to the left of a card's name.
+private enum CardIcon {
+    /// A picture in the app icon's style, from the asset catalog.
+    case image(String)
+    /// A symbol in white on a coloured tile, the same size and shape as the pictures.
+    case symbol(String, tile: Color)
+}
+
 /// A card's headline number (a size).
 private enum CardStat {
     /// Nothing to show: there's nothing here to free.
@@ -254,7 +262,7 @@ private enum CardStat {
 
 private struct Card<Content: View>: View {
     let title: String
-    let systemImage: String
+    let icon: CardIcon
     var stat: CardStat = .none
     /// What the size means, in small capitals above it.
     var statLabel = "Free up to"
@@ -264,7 +272,7 @@ private struct Card<Content: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     /// The same for every card, so the titles line up down the screen.
-    @ScaledMetric(relativeTo: .title3) private var iconWidth = 26
+    @ScaledMetric(relativeTo: .title3) private var iconWidth = 36
 
     /// The name and the size are set the same, so they read as one line.
     private static var figureFont: Font { .title3.weight(.semibold) }
@@ -276,7 +284,7 @@ private struct Card<Content: View>: View {
                 if typeSize.isAccessibilitySize {
                     // No room for the size across from the name: it goes underneath.
                     HStack(alignment: .firstTextBaseline, spacing: iconGap) {
-                        icon
+                        iconView
                         titleText
                     }
                     subtitleText
@@ -286,7 +294,7 @@ private struct Card<Content: View>: View {
                 } else {
                     // The name and the size share a baseline; the size's label rides above it.
                     HStack(alignment: .lastTextBaseline, spacing: iconGap) {
-                        icon
+                        iconView
                         titleText
                         Spacer(minLength: 4)
                         statBlock(alignment: .trailing)
@@ -303,11 +311,38 @@ private struct Card<Content: View>: View {
         .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
     }
 
-    private var icon: some View {
-        Image(systemName: systemImage)
-            .font(.title3)
-            .foregroundStyle(Theme.brand)
-            .frame(width: iconWidth)
+    /// Shaped like an app icon. A picture's baseline is its bottom edge, which would sit it on
+    /// the name's baseline and stand it up above the name; instead it's centred on the name's
+    /// capitals, so the name stays on the same line as the size whatever the icon's height.
+    private var iconView: some View {
+        tile
+            .frame(width: iconWidth, height: iconWidth)
+            .clipShape(RoundedRectangle(cornerRadius: iconWidth * 0.225, style: .continuous))
+            .alignmentGuide(.lastTextBaseline) { $0[VerticalAlignment.center] + capHeight / 2 }
+            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + capHeight / 2 }
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var tile: some View {
+        switch icon {
+        case .image(let name):
+            Image(name).resizable().interpolation(.high)
+        case .symbol(let name, let color):
+            color.overlay {
+                Image(systemName: name)
+                    .resizable()
+                    .scaledToFit()
+                    .foregroundStyle(.white)
+                    .padding(iconWidth * 0.24)
+            }
+        }
+    }
+
+    /// The height of the name's capitals, at the current text size.
+    private var capHeight: CGFloat {
+        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(typeSize))
+        return UIFont.preferredFont(forTextStyle: .title3, compatibleWith: traits).capHeight
     }
 
     private var titleText: some View {
