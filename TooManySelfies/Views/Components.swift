@@ -393,6 +393,8 @@ private struct CartButton: View {
                 }
         }
         .accessibilityLabel("Review and delete, \(model.cartCount) items")
+        // Nothing marked for deletion: Review & Delete would open on an empty list.
+        .disabled(model.cartCount == 0)
     }
 }
 
