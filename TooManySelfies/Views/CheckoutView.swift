@@ -97,7 +97,7 @@ struct CheckoutView: View {
         .confirmationDialog("Clear this list?", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("Clear List", role: .destructive) { model.clearCart() }
         } message: {
-            Text("Everything goes back to “to review”. Nothing is deleted.")
+            Text("Everything goes back to “for review”. Nothing is deleted.")
         }
         .alert("Couldn’t delete", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("OK", role: .cancel) {}

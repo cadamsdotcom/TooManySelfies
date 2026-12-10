@@ -154,9 +154,9 @@ struct HomeView: View {
         if !model.summariesReady { return "Reading your library…" }
         if model.reviewGroupCount == 0 {
             if model.isScanning { return "Looking for similar photos…" }
-            return "Nothing to review"
+            return "Nothing for review"
         }
-        return "\(Format.plural(model.reviewGroupCount, "group")) to review"
+        return "\(Format.plural(model.reviewGroupCount, "group")) for review"
     }
 
     private var largeCard: some View {
@@ -177,8 +177,8 @@ struct HomeView: View {
     private var largeSubtitle: String {
         if !model.summariesReady { return "Reading your library…" }
         if model.scan.phase == .measuring { return "Measuring file sizes…" }
-        if model.largeCount == 0 { return "Nothing to review" }
-        return "\(Format.plural(model.largeCount, "item")) over \(Format.bytes(model.state.largeMinBytes)) to review"
+        if model.largeCount == 0 { return "Nothing for review" }
+        return "\(Format.plural(model.largeCount, "item")) over \(Format.bytes(model.state.largeMinBytes)) for review"
     }
 
     private var largeStat: CardStat {

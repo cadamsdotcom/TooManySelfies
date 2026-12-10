@@ -180,8 +180,7 @@ struct LargeItemsListView: View {
         .listStyle(.plain)
         .overlay {
             if items.isEmpty && smaller.isEmpty && kept.isEmpty {
-                ContentUnavailableView("Nothing to review", systemImage: "externaldrive",
-                                       description: Text("No items left to review."))
+                ContentUnavailableView("Nothing for review", systemImage: "externaldrive")
             }
         }
         // Pinned above the list, so it stays put while scrolling.

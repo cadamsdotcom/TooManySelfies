@@ -771,7 +771,7 @@ final class AppModel {
         case .complete:
             // "found" counts every group, including ones already decided or kept.
             return scanJustCompleted
-                ? "✓ Scan complete · \(Format.plural(groups.count, "group")) found · \(Format.number(reviewGroupCount)) to review"
+                ? "✓ Scan complete · \(Format.plural(groups.count, "group")) found · \(Format.number(reviewGroupCount)) for review"
                 : nil
         }
     }

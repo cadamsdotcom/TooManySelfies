@@ -512,7 +512,7 @@ private struct BestExplainer: View {
     }
 }
 
-/// "3 left this month · 120 to review in total". Its own view so that toggling
+/// "3 left this month · 120 for review in total". Its own view so that toggling
 /// keepers doesn't recount the month's groups.
 private struct ReviewProgressText: View {
     @Environment(AppModel.self) private var model
@@ -522,7 +522,7 @@ private struct ReviewProgressText: View {
         if group.status == .kept {
             Text("Kept earlier")
         } else {
-            Text("\(model.reviewCount(inMonthOf: group.date)) left this month · \(model.reviewGroupCount) to review in total")
+            Text("\(model.reviewCount(inMonthOf: group.date)) left this month · \(model.reviewGroupCount) for review in total")
         }
     }
 }
@@ -629,7 +629,7 @@ struct SimilarListView: View {
             .overlay {
                 if months.isEmpty && kept.isEmpty {
                     ContentUnavailableView(
-                        "Nothing to review",
+                        "Nothing for review",
                         systemImage: "square.on.square",
                         description: Text(model.isScanning ? "Groups will appear as the scan finds them." : "No similar photos found.")
                     )
