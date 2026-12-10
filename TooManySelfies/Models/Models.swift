@@ -109,7 +109,6 @@ struct AppState: Codable {
     var similarityPercent: Double = 70
     /// Max seconds between two shots for them to be grouped.
     var timeWindow: Double = 10
-    var keepAwake: Bool = true
     var lastFullScan: Date?
 }
 
@@ -165,7 +164,6 @@ extension AppState {
         keptLarge = try c.decodeIfPresent(Set<String>.self, forKey: .keptLarge) ?? d.keptLarge
         similarityPercent = try c.decodeIfPresent(Double.self, forKey: .similarityPercent) ?? d.similarityPercent
         timeWindow = try c.decodeIfPresent(Double.self, forKey: .timeWindow) ?? d.timeWindow
-        keepAwake = try c.decodeIfPresent(Bool.self, forKey: .keepAwake) ?? d.keepAwake
         lastFullScan = try c.decodeIfPresent(Date.self, forKey: .lastFullScan)
     }
 }

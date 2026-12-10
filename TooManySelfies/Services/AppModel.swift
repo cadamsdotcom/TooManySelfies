@@ -171,11 +171,6 @@ final class AppModel {
         startScan()
     }
 
-    func setKeepAwake(_ on: Bool) {
-        updateState { $0.keepAwake = on }
-        updateIdleTimer()
-    }
-
     func setSimilarity(percent: Double) {
         updateState { $0.similarityPercent = percent }
         regroup()
@@ -187,7 +182,8 @@ final class AppModel {
     }
 
     private func updateIdleTimer() {
-        UIApplication.shared.isIdleTimerDisabled = state.keepAwake && (isScanning || download != nil)
+        // Always on while there's work: a locked screen would stop it. Backgrounding the app stops it too.
+        UIApplication.shared.isIdleTimerDisabled = isScanning || download != nil
     }
 
     private func runScan() async {
