@@ -30,6 +30,7 @@ target.build_configurations.each do |c|
   s['GENERATE_INFOPLIST_FILE'] = 'YES'
   s['INFOPLIST_KEY_CFBundleDisplayName'] = 'TooManySelfies'
   s['INFOPLIST_KEY_NSPhotoLibraryUsageDescription'] = 'TooManySelfies scans your library to find similar photos and large items. Your photos are analyzed on this iPhone and never uploaded.'
+  s['INFOPLIST_KEY_ITSAppUsesNonExemptEncryption'] = 'NO'
   s['INFOPLIST_KEY_UILaunchScreen_Generation'] = 'YES'
   # Dark everywhere (launch screen, alerts and sheets included): photos are the content.
   s['INFOPLIST_KEY_UIUserInterfaceStyle'] = 'Dark'
