@@ -86,7 +86,7 @@ struct LibraryReadingView: View {
             AppIconImage()
             Text("Reading your library")
                 .font(.largeTitle.bold())
-            Text("Finding every photo and video and measuring how much space each one takes. This only takes this long the first time.")
+            Text("Reading your photos and videos. You can start reviewing on the next screen.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
             Group {
