@@ -8,7 +8,9 @@ struct HomeView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 16) {
+            VStack(spacing: 20) {
+                // First: it's what the app is doing right now.
+                if showsStatus { statusCard }
                 similarCard
                 largeCard
                 if model.cartCount > 0 { cartCard }
@@ -20,6 +22,7 @@ struct HomeView: View {
                 }
             }
             .padding()
+            .animation(.easeInOut(duration: 0.25), value: showsStatus)
         }
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("TooManySelfies")
@@ -54,22 +57,6 @@ struct HomeView: View {
             stat: similarStat,
             subtitle: similarSubtitle
         ) {
-            // Skipped when it would repeat the subtitle (e.g. "Reading your library…").
-            if let status = model.scanStatusText, status != similarSubtitle {
-                VStack(alignment: .leading, spacing: 6) {
-                    if model.isScanning, model.scan.phase == .analyzing || model.scan.phase == .measuring {
-                        ProgressView(value: model.scan.fraction).tint(Theme.brand)
-                    }
-                    HStack {
-                        Text(status)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                        Spacer()
-                    }
-                }
-            }
-            iCloudRow
             NavigationLink(value: Route.similarList) {
                 Text("Review").frame(maxWidth: .infinity)
             }
@@ -77,6 +64,35 @@ struct HomeView: View {
             // Groups whose photos are all on the delete list aren't in the list.
             .disabled(!model.libraryLoaded || !model.groups.contains { $0.status != .done })
         }
+    }
+
+    /// There's a scan or download to report on, or photos that are only in iCloud.
+    private var showsStatus: Bool {
+        model.scanStatusText != nil || model.download != nil || (model.iCloudOnlyCount > 0 && !model.isScanning)
+    }
+
+    /// What the app is doing with the library. A box of its own: the scan feeds both
+    /// review cards, and inside one of them it made that card change height as it ran.
+    private var statusCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let status = model.scanStatusText {
+                VStack(alignment: .leading, spacing: 6) {
+                    if model.isScanning, model.scan.phase == .analyzing || model.scan.phase == .measuring {
+                        ProgressView(value: model.scan.fraction).tint(Theme.brand)
+                    }
+                    Text(status)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            iCloudRow
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+        .transition(.opacity)
     }
 
     /// Photos with no usable copy on the device. Downloading is on demand, so it
@@ -128,12 +144,14 @@ struct HomeView: View {
     }
 
     /// What reviewing would free up: the number that matters, so it gets its own line.
-    private var similarStat: String? {
-        model.indexReady && model.reclaimableBytes > 0 ? "~\(Format.bytes(model.reclaimableBytes))" : nil
+    private var similarStat: CardStat {
+        if !model.summariesReady { return .loading }
+        if model.reclaimableBytes > 0 { return .value("~\(Format.bytes(model.reclaimableBytes))") }
+        return model.isScanning ? .loading : .none
     }
 
     private var similarSubtitle: String {
-        if !model.indexReady { return "Reading your library…" }
+        if !model.summariesReady { return "Reading your library…" }
         if model.reviewGroupCount == 0 && model.keptGroupCount == 0 {
             if model.isScanning { return "Looking for similar photos…" }
             return "Nothing to review"
@@ -159,23 +177,26 @@ struct HomeView: View {
     }
 
     private var largeSubtitle: String {
-        if !model.indexReady { return "Reading your library…" }
+        if !model.summariesReady { return "Reading your library…" }
         if model.scan.phase == .measuring { return "Measuring file sizes…" }
         var text = "\(Format.plural(model.largeCount, "item")) over \(Format.bytes(model.state.largeMinBytes))"
         if model.keptLargeCount > 0 { text += " · \(model.keptLargeCount) kept" }
         return text
     }
 
-    private var largeStat: String? {
-        guard model.indexReady, model.scan.phase != .measuring, model.largeCount > 0 else { return nil }
-        return Format.bytes(model.largeBytes, estimated: model.largeHasEstimates)
+    private var largeStat: CardStat {
+        guard model.summariesReady, model.scan.phase != .measuring else { return .loading }
+        guard model.largeCount > 0 else { return .none }
+        return .value(Format.bytes(model.largeBytes, estimated: model.largeHasEstimates))
     }
 
     private var cartCard: some View {
         Card(
             title: "Ready to delete",
             systemImage: "trash",
-            stat: model.cartSizeLoading ? nil : model.cartSizeText,
+            stat: model.cartSizeLoading ? .loading : .value(model.cartSizeText),
+            // Not "up to": this is what's on the list, not an estimate of what could be.
+            statLabel: "Frees",
             subtitle: model.cartSizeLoading
                 ? "\(Format.plural(model.cartCount, "item")) · \(model.cartSizeText)"
                 : Format.plural(model.cartCount, "item")
@@ -222,36 +243,150 @@ private struct HomeMenu: View {
     }
 }
 
+/// A card's headline number (a size).
+private enum CardStat {
+    /// Nothing to show: there's nothing here to free.
+    case none
+    /// Still being worked out. The label shows, with a placeholder for the number.
+    case loading
+    case value(String)
+}
+
 private struct Card<Content: View>: View {
     let title: String
     let systemImage: String
-    /// The card's headline number (a size), when there is one.
-    var stat: String? = nil
+    var stat: CardStat = .none
+    /// What the size means, in small capitals above it.
+    var statLabel = "Free up to"
     let subtitle: String
     @ViewBuilder var content: Content
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// The same for every card, so the titles line up down the screen.
+    @ScaledMetric(relativeTo: .title3) private var iconWidth = 26
+
+    /// The name and the size are set the same, so they read as one line.
+    private static var figureFont: Font { .title3.weight(.semibold) }
+    private let iconGap: CGFloat = 8
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Image(systemName: systemImage).foregroundStyle(.secondary)
-                Text(title).font(.headline)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                if let stat {
-                    Text(stat)
-                        .font(.title2.bold())
-                        .monospacedDigit()
+        VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 6) {
+                if typeSize.isAccessibilitySize {
+                    // No room for the size across from the name: it goes underneath.
+                    HStack(alignment: .firstTextBaseline, spacing: iconGap) {
+                        icon
+                        titleText
+                    }
+                    subtitleText
+                    statBlock(alignment: .leading)
+                        .padding(.leading, iconWidth + iconGap)
+                        .padding(.top, 6)
+                } else {
+                    // The name and the size share a baseline; the size's label rides above it.
+                    HStack(alignment: .lastTextBaseline, spacing: iconGap) {
+                        icon
+                        titleText
+                        Spacer(minLength: 4)
+                        statBlock(alignment: .trailing)
+                            .fixedSize()
+                            .layoutPriority(1)
+                    }
+                    subtitleText
                 }
-                Text(subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
             }
             content
         }
-        .padding()
+        .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private var icon: some View {
+        Image(systemName: systemImage)
+            .font(.title3)
+            .foregroundStyle(Theme.brand)
+            .frame(width: iconWidth)
+    }
+
+    private var titleText: some View {
+        Text(title).font(Self.figureFont)
+    }
+
+    private var subtitleText: some View {
+        Text(subtitle)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .monospacedDigit()
+            .padding(.leading, iconWidth + iconGap)
+    }
+
+    /// The label is set apart by size, case and spacing rather than a colour of its own.
+    @ViewBuilder
+    private func statBlock(alignment: HorizontalAlignment) -> some View {
+        if case .none = stat {
+        } else {
+            VStack(alignment: alignment, spacing: 1) {
+                Text(statLabel)
+                    .font(.caption2.weight(.semibold))
+                    .textCase(.uppercase)
+                    .tracking(0.6)
+                    .foregroundStyle(.secondary)
+                if case .value(let value) = stat {
+                    statNumber(value)
+                } else {
+                    // Sized by a hidden number, so nothing moves when the real one arrives.
+                    statNumber("00.0 GB")
+                        .hidden()
+                        .overlay { LoadingBar().frame(height: 10) }
+                        .accessibilityLabel("Calculating")
+                }
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private func statNumber(_ text: String) -> some View {
+        Text(text)
+            .font(Self.figureFont)
+            .monospacedDigit()
+    }
+}
+
+/// Stands in for a number that's still being worked out: a grey bar with a highlight
+/// sliding across it.
+private struct LoadingBar: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let period: TimeInterval = 1.2
+
+    var body: some View {
+        // Driven by the clock rather than a repeating animation: one started with
+        // `withAnimation` also animates, forever, any layout change that lands in the
+        // same update, which made the cards flicker as the number arrived.
+        TimelineView(.animation(paused: reduceMotion)) { context in
+            let phase = context.date.timeIntervalSinceReferenceDate
+                .truncatingRemainder(dividingBy: Self.period) / Self.period
+            Capsule()
+                .fill(Color.primary.opacity(0.1))
+                .overlay {
+                    if !reduceMotion {
+                        GeometryReader { geo in
+                            let width = geo.size.width * 0.6
+                            Capsule()
+                                .fill(LinearGradient(
+                                    colors: [.clear, Color.primary.opacity(0.2), .clear],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                ))
+                                .frame(width: width)
+                                .offset(x: -width + (geo.size.width + width) * phase)
+                        }
+                    }
+                }
+                .clipShape(Capsule())
+        }
     }
 }
 

@@ -16,6 +16,9 @@ final class AppModel {
     private(set) var isScanning = false
     private(set) var scanJustCompleted = false
     private(set) var indexReady = false
+    /// The groups and totals have been worked out at least once. Comes a beat after
+    /// `indexReady`: until then the counts read zero, which isn't the same as "nothing found".
+    private(set) var summariesReady = false
     private(set) var lastDeletion: DeletionResult?
 
     // Summaries for Home
@@ -180,6 +183,11 @@ final class AppModel {
         records = [:]
         sizes = [:]
         state = AppState()
+        // Back to "nothing read yet". The index is still in memory, so without this the
+        // library counted as loaded and the first-read screen was skipped straight to Home.
+        scan = ScanStatus(phase: .indexing)
+        summariesReady = false
+        updateLibraryLoaded()
         Persistence.deleteAll()
         setDefaultCutoffIfNeeded()
         regroup()
@@ -237,6 +245,7 @@ final class AppModel {
         pruneMissing()
         await regroupInBackground()
         if Task.isCancelled { return }
+        if !summariesReady { summariesReady = true }
 
         // 2. Measure file sizes (fast-ish, cached).
         let missing = index.infos.filter { sizes[$0.id] == nil }.map(\.id)
@@ -756,7 +765,7 @@ final class AppModel {
         case .measuring:
             return "Measuring file sizes… \(Format.number(scan.done)) of \(Format.number(scan.total))"
         case .analyzing:
-            var text = "Scanning… \(Format.number(scan.done)) of \(Format.number(scan.total))"
+            var text = "Looking for similar photos… \(Format.number(scan.done)) of \(Format.number(scan.total))"
             if let eta = scan.eta { text += " · ~\(Format.eta(eta))" }
             return text
         case .complete:
