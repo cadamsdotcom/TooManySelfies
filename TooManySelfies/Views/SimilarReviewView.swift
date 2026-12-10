@@ -45,7 +45,8 @@ struct SimilarReviewView: View {
                 if !history.isEmpty {
                     Button("Undo", systemImage: "arrow.uturn.backward") { undo() }
                 }
-                monthMenu
+                // Only when stepping through: a group opened on its own goes back when decided.
+                if startID == nil { monthMenu }
             }
             CartToolbarItem()
         }

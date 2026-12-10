@@ -11,6 +11,8 @@ enum Theme {
         colors: [Color(red: 0.431, green: 0.486, blue: 0.973), Color(red: 0.333, green: 0.376, blue: 0.890)],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
+    /// The gradient's midpoint, for surfaces that only take one colour, like tinted glass.
+    static let brandTint = Color(red: 0.382, green: 0.431, blue: 0.932)
     static let buttonRadius: CGFloat = 14
 }
 
@@ -346,8 +348,13 @@ struct ScanRing: View {
 
 /// Toolbar item for the checkout, with a count badge. Its own item (not in a group)
 /// so iOS 26 can draw the system badge on top of the glass button instead of clipping it.
+/// It's the way onward, not one more tool: the spacer sets it apart from the buttons
+/// beside it, and its glass is tinted the brand blue (glass takes a flat tint, not a gradient).
 struct CartToolbarItem: ToolbarContent {
     var body: some ToolbarContent {
+        if #available(iOS 26, *) {
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+        }
         ToolbarItem(placement: .topBarTrailing) { CartButton() }
     }
 }
@@ -359,7 +366,11 @@ private struct CartButton: View {
         if #available(iOS 26, *) {
             // The toolbar badge is only read when the item is created, so recreate it
             // when the count changes or it shows a stale number.
-            link.badge(model.cartCount).id(model.cartCount)
+            link
+                .buttonStyle(.glassProminent)
+                .tint(Theme.brandTint)
+                .badge(model.cartCount)
+                .id(model.cartCount)
         } else {
             link
         }
@@ -367,7 +378,7 @@ private struct CartButton: View {
 
     private var link: some View {
         NavigationLink(value: Route.checkout) {
-            Image(systemName: "trash")
+            Image(systemName: "arrow.right")
                 .overlay(alignment: .topTrailing) {
                     if #unavailable(iOS 26), model.cartCount > 0 {
                         Text("\(model.cartCount)")
