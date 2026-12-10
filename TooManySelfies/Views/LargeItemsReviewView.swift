@@ -61,7 +61,7 @@ struct LargeItemsReviewView: View {
                 ProgressView()
             }
         }
-        .navigationTitle("Large items")
+        .navigationTitle("Large Items")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -80,7 +80,7 @@ struct LargeItemsReviewView: View {
         }
     }
 
-    /// Size, then place, day and time (as on the Similar photos timeline), then what it is.
+    /// Size, then place, day and time (as on the Similar Photos timeline), then what it is.
     private func details(id: String, asset: PHAsset) -> some View {
         var parts: [String] = []
         if let date = asset.creationDate {
@@ -194,7 +194,7 @@ struct LargeItemsListView: View {
             .padding()
             .background(.bar)
         }
-        .navigationTitle("Large items")
+        .navigationTitle("Large Items")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             CartToolbarItem()

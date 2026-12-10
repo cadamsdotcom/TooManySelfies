@@ -163,7 +163,7 @@ struct CutoffSettings: View {
                     .disabled(model.state.similarCutoff == AppModel.defaultSimilarCutoff())
             }
         } header: {
-            Text("Similar photos")
+            Text("Similar Photos")
         } footer: {
             Text("Defaults to 30 days ago. Groups of similar photos taken before this date are listed under “Before cutoff” and left out of Start Review.")
         }
@@ -197,7 +197,7 @@ struct CutoffSettings: View {
             .font(.caption)
             .foregroundStyle(.secondary)
         } header: {
-            Text("Large items")
+            Text("Large Items")
         } footer: {
             Text("Smaller items are listed under “Below size cutoff” and left out of Start Review.")
         }

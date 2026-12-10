@@ -36,7 +36,7 @@ struct SimilarReviewView: View {
                 caughtUp
             }
         }
-        .navigationTitle(group.map { $0.date.formatted(.dateTime.month(.wide).year()) } ?? "Similar photos")
+        .navigationTitle(group.map { $0.date.formatted(.dateTime.month(.wide).year()) } ?? "Similar Photos")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -353,7 +353,7 @@ struct SimilarReviewView: View {
     }
 
     private func apply(_ group: PhotoGroup, keeping kept: Set<String>) {
-        // Opened by tapping it in a list (Similar photos or checkout): save and go back.
+        // Opened by tapping it in a list (Similar Photos or checkout): save and go back.
         let revisiting = startID != nil
         history.append(group.id)
         model.applyGroup(group, keepers: kept)
@@ -645,7 +645,7 @@ struct SimilarListView: View {
                 .padding()
                 .background(.bar)
             }
-            .navigationTitle("Similar photos")
+            .navigationTitle("Similar Photos")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -725,7 +725,7 @@ struct SimilarListView: View {
     }
 }
 
-/// Where the Similar photos list is scrolled to, and whether its scrubber is showing.
+/// Where the Similar Photos list is scrolled to, and whether its scrubber is showing.
 @MainActor
 @Observable
 final class ScrubState {

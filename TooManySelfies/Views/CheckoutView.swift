@@ -64,7 +64,7 @@ struct CheckoutView: View {
                     }
 
                     if !large.isEmpty {
-                        Section("Large items") {
+                        Section("Large Items") {
                             ForEach(large) { item in
                                 checkRow(checked: !uncheckedLarge.contains(item.assetID)) {
                                     uncheckedLarge.formSymmetricDifference([item.assetID])

@@ -2,8 +2,8 @@
 
 A personal iPhone app for cleaning up the photo library:
 
-- **Similar photos**: groups near-duplicate shots (bursts, selfies from slightly different angles, someone blinking) and suggests the best one. It uses Apple's Vision framework, entirely on the device.
-- **Large items**: steps through your biggest photos and videos, largest first.
+- **Similar Photos**: groups near-duplicate shots (bursts, selfies from slightly different angles, someone blinking) and suggests the best one. It uses Apple's Vision framework, entirely on the device.
+- **Large Items**: steps through your biggest photos and videos, largest first.
 
 On first launch it explains itself, shows the two settings that decide what you're asked to review, and reads your library before Home appears:
 

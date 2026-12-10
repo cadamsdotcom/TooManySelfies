@@ -287,7 +287,7 @@ struct SensitivitySheet: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 } header: {
-                    Text("Similar photos")
+                    Text("Similar Photos")
                 } footer: {
                     Text("How alike two photos must look to be grouped.")
                 }
