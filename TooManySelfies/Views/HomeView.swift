@@ -23,6 +23,7 @@ struct HomeView: View {
         }
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("TooManySelfies")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 HomeMenu(showSensitivity: $showSensitivity, confirmRescan: $confirmRescan, confirmClear: $confirmClear)
