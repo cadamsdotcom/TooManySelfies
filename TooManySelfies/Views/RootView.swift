@@ -44,7 +44,7 @@ struct WelcomeView: View {
         VStack(spacing: 20) {
             Spacer()
             AppIconImage()
-            Text("TooManySelfies")
+            Text("Allow Photo Access")
                 .font(.largeTitle.bold())
             Text("Too many selfies? Keep the best one, clear out the rest, and find your biggest videos.\nPhotos are analyzed on your iPhone and never uploaded.")
                 .multilineTextAlignment(.center)
