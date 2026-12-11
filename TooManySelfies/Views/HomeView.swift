@@ -495,11 +495,6 @@ struct SensitivitySheet: View {
                 } footer: {
                     Text("Photos are only grouped if they were taken within this many seconds of each other.")
                 }
-
-                Section {
-                    Text("\(Format.plural(model.groups.count, "group")) with these settings")
-                        .monospacedDigit()
-                }
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
