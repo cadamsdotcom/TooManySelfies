@@ -154,7 +154,10 @@ struct HomeView: View {
         if !model.summariesReady { return "Reading your library…" }
         if model.reviewGroupCount == 0 {
             if model.isScanning { return "Looking for similar photos…" }
-            return "Nothing for review"
+            return nothingForReview(
+                kept: model.keptGroupCount,
+                other: model.beforeCutoffGroupCount, "from before cutoff"
+            )
         }
         return "\(Format.plural(model.reviewGroupCount, "group")) for review"
     }
@@ -177,8 +180,22 @@ struct HomeView: View {
     private var largeSubtitle: String {
         if !model.summariesReady { return "Reading your library…" }
         if model.scan.phase == .measuring { return "Measuring file sizes…" }
-        if model.largeCount == 0 { return "Nothing for review" }
+        if model.largeCount == 0 {
+            return nothingForReview(
+                kept: model.keptLargeCount,
+                other: model.smallerItemCount, "smaller than \(Format.bytes(model.state.largeMinBytes))"
+            )
+        }
         return "\(Format.plural(model.largeCount, "item")) over \(Format.bytes(model.state.largeMinBytes)) for review"
+    }
+
+    /// "Nothing for review · 3 kept · 12 from before cutoff": what the list still holds,
+    /// which is why its button can still be tapped.
+    private func nothingForReview(kept: Int, other: Int, _ otherLabel: String) -> String {
+        var parts = ["Nothing for review"]
+        if kept > 0 { parts.append("\(Format.number(kept)) kept") }
+        if other > 0 { parts.append("\(Format.number(other)) \(otherLabel)") }
+        return parts.joined(separator: " · ")
     }
 
     private var largeStat: CardStat {

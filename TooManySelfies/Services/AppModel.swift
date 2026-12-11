@@ -24,10 +24,14 @@ final class AppModel {
     // Summaries for Home
     private(set) var reviewGroupCount = 0
     private(set) var keptGroupCount = 0
+    /// Undecided groups from before the cutoff: listed, but not offered for review.
+    private(set) var beforeCutoffGroupCount = 0
     private(set) var reclaimableBytes: Int64 = 0
     private(set) var largeCount = 0
     private(set) var largeBytes: Int64 = 0
     private(set) var keptLargeCount = 0
+    /// Undecided items under the size cutoff: listed, but not offered for review.
+    private(set) var smallerItemCount = 0
     private(set) var cartBytes: Int64 = 0
     private(set) var cartEstimatedCount = 0
     private(set) var cartSizesPending = false
@@ -730,6 +734,7 @@ final class AppModel {
         let review = groups.filter { needsReview($0) }
         reviewGroupCount = review.count
         keptGroupCount = groups.filter { $0.status == .kept }.count
+        beforeCutoffGroupCount = groups.filter { $0.status == .toReview && !needsReview($0) }.count
         reclaimableBytes = review.reduce(Int64(0)) { sum, g in
             let keep = defaultKeepers(g)
             return sum + g.memberIDs.filter { !keep.contains($0) }.reduce(Int64(0)) { $0 + size($1) }
@@ -739,13 +744,19 @@ final class AppModel {
         var count = 0
         var bytes: Int64 = 0
         var estimates = false
-        for (id, raw) in sizes where abs(raw) >= state.largeMinBytes {
+        var smaller = 0
+        for (id, raw) in sizes {
             guard index.info[id] != nil, !inCart.contains(id), !state.keptLarge.contains(id) else { continue }
+            guard abs(raw) >= state.largeMinBytes else {
+                smaller += 1
+                continue
+            }
             count += 1
             bytes += abs(raw)
             if raw < 0 { estimates = true }
         }
         largeCount = count
+        smallerItemCount = smaller
         largeBytes = bytes
         keptLargeCount = state.keptLarge.filter { index.info[$0] != nil }.count
         largeHasEstimates = estimates
