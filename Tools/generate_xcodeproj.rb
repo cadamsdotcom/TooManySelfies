@@ -43,8 +43,27 @@ target.build_configurations.each do |c|
   s['ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME'] = 'AccentColor'
   s.delete('INFOPLIST_FILE')
 end
+# UI tests: they drive the app in the simulator, system prompts included.
+ui_tests = project.new_target(:ui_test_bundle, 'TooManySelfiesUITests', :ios, '18.0')
+ui_group = project.main_group.new_group('TooManySelfiesUITests', 'TooManySelfiesUITests')
+Dir.glob('TooManySelfiesUITests/**/*.swift').sort.each do |f|
+  ui_tests.add_file_references([ui_group.new_reference(File.basename(f))])
+end
+ui_tests.add_dependency(target)
+ui_tests.build_configurations.each do |c|
+  s = c.build_settings
+  s['PRODUCT_BUNDLE_IDENTIFIER'] = 'com.toomanyselfies.app.k7q3.uitests'
+  s['TEST_TARGET_NAME'] = 'TooManySelfies'
+  s['IPHONEOS_DEPLOYMENT_TARGET'] = '18.0'
+  s['TARGETED_DEVICE_FAMILY'] = '1'
+  s['SWIFT_VERSION'] = '5.0'
+  s['CODE_SIGN_STYLE'] = 'Automatic'
+  s['DEVELOPMENT_TEAM'] = 'J4NK4HMU2T'
+  s['GENERATE_INFOPLIST_FILE'] = 'YES'
+  s.delete('INFOPLIST_FILE')
+end
 scheme = Xcodeproj::XCScheme.new
-scheme.configure_with_targets(target, nil, launch_target: true)
+scheme.configure_with_targets(target, ui_tests, launch_target: true)
 scheme.save_as(path, 'TooManySelfies', true)
 project.save
 puts "ok"

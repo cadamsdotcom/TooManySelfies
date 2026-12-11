@@ -65,3 +65,14 @@ To change any icon by hand, edit an SVG and render it to a 1024×1024 PNG, eithe
 ```bash
 ruby Tools/generate_xcodeproj.rb .
 ```
+
+## UI tests
+
+`TooManySelfiesUITests` drives the app in the simulator from a fresh install, tapping through iOS's own prompts. Run them from Xcode (⌘U), or:
+
+```bash
+xcodebuild test -project TooManySelfies.xcodeproj -scheme TooManySelfies \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
+```
+
+Each test launches the app with `-resetState`, a debug-only argument that clears what the app has saved, so every run starts at the introduction.
