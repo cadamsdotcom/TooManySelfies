@@ -68,11 +68,11 @@ ruby Tools/generate_xcodeproj.rb .
 
 ## UI tests
 
-`TooManySelfiesUITests` drives the app in the simulator from a fresh install, tapping through iOS's own prompts. Run them from Xcode (⌘U), or:
+`TooManySelfiesUITests` is a target for tests that drive the app in the simulator, tapping through iOS's own prompts. It holds the helpers for that (`Support.swift`) and no tests yet. Run it from Xcode (⌘U), or:
 
 ```bash
 xcodebuild test -project TooManySelfies.xcodeproj -scheme TooManySelfies \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
 ```
 
-Each test launches the app with `-resetState`, a debug-only argument that clears what the app has saved, so every run starts at the introduction.
+`XCUIApplication.freshInstall()` launches the app with `-resetState`, a debug-only argument that clears what the app has saved, so a test starts at the introduction.
