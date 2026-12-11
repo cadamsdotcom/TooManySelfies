@@ -198,7 +198,7 @@ struct LibraryReadingView: View {
 }
 
 /// The app's icon, shaped the way iOS shows it on the Home Screen.
-private struct AppIconImage: View {
+struct AppIconImage: View {
     var size: CGFloat = 96
 
     var body: some View {

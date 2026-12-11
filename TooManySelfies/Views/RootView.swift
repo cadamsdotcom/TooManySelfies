@@ -43,9 +43,7 @@ struct WelcomeView: View {
     var body: some View {
         VStack(spacing: 20) {
             Spacer()
-            Image(systemName: "photo.stack")
-                .font(.system(size: 64))
-                .foregroundStyle(Theme.brand)
+            AppIconImage()
             Text("TooManySelfies")
                 .font(.largeTitle.bold())
             Text("Too many selfies? Keep the best one, clear out the rest, and find your biggest videos.\nPhotos are analyzed on your iPhone and never uploaded.")
