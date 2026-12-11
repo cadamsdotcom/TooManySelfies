@@ -446,12 +446,23 @@ private struct LoadingBar: View {
 }
 
 struct SensitivitySheet: View {
+
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var percent: Double = 70
     @State private var window: Double = 10
+    /// The count is on: wanted here and allowed by iOS.
+    @State private var badgeOn = false
+    /// iOS has it switched off, and only iOS Settings can switch it back.
+    @State private var badgeBlocked = false
 
     static let windows: [Double] = [5, 10, 30, 60]
+
+    private func showBadge(_ outcome: BadgeOutcome) {
+        badgeOn = outcome == .on
+        badgeBlocked = outcome == .blockedInSettings
+    }
 
     var body: some View {
         NavigationStack {
@@ -495,6 +506,34 @@ struct SensitivitySheet: View {
                 } footer: {
                     Text("Photos are only grouped if they were taken within this many seconds of each other.")
                 }
+
+                Section {
+                    Toggle("Show count on app icon", isOn: Binding(
+                        get: { badgeOn },
+                        set: { on in
+                            badgeOn = on
+                            Task { showBadge(await model.setBadgeEnabled(on)) }
+                        }
+                    ))
+                    Toggle("Include items ready to delete", isOn: Binding(
+                        get: { model.state.badgeIncludesCart },
+                        set: { model.setBadgeIncludesCart($0) }
+                    ))
+                    .disabled(!badgeOn)
+                    if badgeBlocked {
+                        Button("Allow in iOS Settings") {
+                            if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+                                UIApplication.shared.open(url)
+                            }
+                        }
+                    }
+                } header: {
+                    Text("App Icon")
+                } footer: {
+                    Text(badgeBlocked
+                        ? "Badges are turned off for TooManySelfies in iOS Settings."
+                        : "How many groups and large items are for review. TooManySelfies never sends alerts.")
+                }
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
@@ -504,6 +543,15 @@ struct SensitivitySheet: View {
             .onAppear {
                 percent = model.state.similarityPercent
                 window = model.state.timeWindow
+            }
+            // On appearing, and on coming back from iOS Settings, where it may have changed.
+            .task(id: scenePhase) {
+                guard scenePhase == .active else { return }
+                if badgeBlocked {
+                    showBadge(await model.setBadgeEnabled(true))
+                } else {
+                    badgeOn = await model.badgeAllowed()
+                }
             }
         }
     }

@@ -9,6 +9,9 @@ struct RootView: View {
         Group {
             if !model.state.introDone {
                 OnboardingIntroView()
+            } else if !model.state.badgeAsked && model.authStatus == .notDetermined {
+                // Only on the way in: someone already set up finds this in Settings instead.
+                BadgeIntroView()
             } else if model.isAuthorized && !model.state.firstReadDone {
                 LibraryReadingView()
             } else if model.isAuthorized {

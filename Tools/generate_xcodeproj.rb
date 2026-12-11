@@ -41,7 +41,8 @@ target.build_configurations.each do |c|
   s['ENABLE_PREVIEWS'] = 'YES'
   s['ASSETCATALOG_COMPILER_APPICON_NAME'] = 'AppIcon'
   s['ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME'] = 'AccentColor'
-  s.delete('INFOPLIST_FILE')
+  # Merged into the generated Info.plist: the keys a build setting can't express (lists).
+  s['INFOPLIST_FILE'] = 'TooManySelfies/Info.plist'
 end
 # UI tests: they drive the app in the simulator, system prompts included.
 ui_tests = project.new_target(:ui_test_bundle, 'TooManySelfiesUITests', :ios, '18.0')

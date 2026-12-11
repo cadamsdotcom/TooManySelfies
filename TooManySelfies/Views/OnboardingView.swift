@@ -1,7 +1,6 @@
 import SwiftUI
 
 /// First launch, step 1: what the app is for and what it will offer for review.
-/// Proceeding asks for photo access.
 struct OnboardingIntroView: View {
     @Environment(AppModel.self) private var model
     @State private var customizing = false
@@ -23,11 +22,11 @@ struct OnboardingIntroView: View {
                 Text("You’ll review")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                setting(
+                OnboardingPoint(
                     "square.on.square",
                     "Similar photos since \((model.state.similarCutoff ?? Date()).formatted(date: .abbreviated, time: .omitted))"
                 )
-                setting("externaldrive", "Items of \(Format.bytes(model.state.largeMinBytes)) or more")
+                OnboardingPoint("externaldrive", "Items of \(Format.bytes(model.state.largeMinBytes)) or more")
             }
             .padding()
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -36,7 +35,6 @@ struct OnboardingIntroView: View {
             VStack(spacing: 12) {
                 Button {
                     model.finishIntro()
-                    if !model.isAuthorized { Task { await model.requestAccess() } }
                 } label: {
                     Text("Proceed").frame(maxWidth: .infinity)
                 }
@@ -66,16 +64,99 @@ struct OnboardingIntroView: View {
         }
     }
 
-    private func setting(_ systemImage: String, _ text: String) -> some View {
+}
+
+/// A line in an onboarding screen's box: the same on every screen.
+private struct OnboardingPoint: View {
+    let systemImage: String
+    let text: String
+
+    init(_ systemImage: String, _ text: String) {
+        self.systemImage = systemImage
+        self.text = text
+    }
+
+    var body: some View {
         Label {
             Text(text).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
         } icon: {
-            Image(systemName: systemImage).foregroundStyle(.secondary)
+            // One width for every symbol, so the lines of text start level.
+            Image(systemName: systemImage).foregroundStyle(.secondary).frame(width: 28)
         }
     }
 }
 
-/// First launch, step 2: the library is read and its file sizes measured before Home
+/// First launch, step 2: the offer of a count on the app icon, which can be skipped.
+/// Either way the next screen is the one that asks for photo access, at a tap.
+struct BadgeIntroView: View {
+    @Environment(AppModel.self) private var model
+    @State private var busy = false
+
+    var body: some View {
+        VStack(spacing: 24) {
+            Spacer(minLength: 0)
+            VStack(spacing: 12) {
+                AppIconImage()
+                    .overlay(alignment: .topTrailing) {
+                        Text("12")
+                            .font(.headline)
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                            .frame(width: 34, height: 34)
+                            .background(.red, in: Circle())
+                            .offset(x: 12, y: -12)
+                            .accessibilityHidden(true)
+                    }
+                Text("See review count?")
+                    .font(.largeTitle.bold())
+                    .padding(.top, 8)
+                Text("TooManySelfies helps you remove similar and large photos and videos. The number on the app icon tells you how much needs review.")
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                Text("The count includes")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                OnboardingPoint("square.on.square", "Similar photos for review")
+                OnboardingPoint("externaldrive", "Large items for review")
+                OnboardingPoint("trash", "Items ready to delete")
+            }
+            .padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+            Spacer(minLength: 0)
+            VStack(spacing: 12) {
+                Button { proceed(showCount: true) } label: {
+                    Text("Show Count on App Icon").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.action)
+                Button { proceed(showCount: false) } label: {
+                    Text("Not Now").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.action(.quiet))
+                Text("iOS will ask to allow notifications: that’s how an app shows a count. TooManySelfies never sends alerts or sounds. You can change this later in Settings.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .disabled(busy)
+        }
+        .padding(24)
+    }
+
+    private func proceed(showCount: Bool) {
+        busy = true
+        Task {
+            if showCount { _ = await model.setBadgeEnabled(true) }
+            model.finishBadgeIntro()
+        }
+    }
+}
+
+/// First launch, step 3: the library is read and its file sizes measured before Home
 /// appears, so the first thing Home shows is real numbers.
 struct LibraryReadingView: View {
     @Environment(AppModel.self) private var model

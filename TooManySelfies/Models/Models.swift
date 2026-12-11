@@ -119,6 +119,12 @@ struct AppState: Codable {
     var introDone: Bool = false
     /// Onboarding: the library has been read and measured once.
     var firstReadDone: Bool = false
+    /// Onboarding: the app icon's count has been offered, and taken or skipped.
+    var badgeAsked: Bool = false
+    /// The app icon shows how much is waiting. Needs iOS's permission as well.
+    var badgeEnabled: Bool = false
+    /// The count on the app icon includes items ready to delete.
+    var badgeIncludesCart: Bool = true
 }
 
 struct ScanStatus: Equatable {
@@ -144,6 +150,13 @@ struct DeletionResult: Equatable {
     var bytes: Int64
     /// Some of the sizes are estimates.
     var estimated = false
+}
+
+/// What came of asking for the count on the app icon.
+enum BadgeOutcome {
+    case on, off
+    /// iOS won't allow it, and won't ask again: only iOS Settings can change that.
+    case blockedInSettings
 }
 
 enum CheckoutOutcome {
@@ -178,5 +191,8 @@ extension AppState {
         largeMinBytes = try c.decodeIfPresent(Int64.self, forKey: .largeMinBytes) ?? d.largeMinBytes
         introDone = try c.decodeIfPresent(Bool.self, forKey: .introDone) ?? d.introDone
         firstReadDone = try c.decodeIfPresent(Bool.self, forKey: .firstReadDone) ?? d.firstReadDone
+        badgeAsked = try c.decodeIfPresent(Bool.self, forKey: .badgeAsked) ?? d.badgeAsked
+        badgeEnabled = try c.decodeIfPresent(Bool.self, forKey: .badgeEnabled) ?? d.badgeEnabled
+        badgeIncludesCart = try c.decodeIfPresent(Bool.self, forKey: .badgeIncludesCart) ?? d.badgeIncludesCart
     }
 }

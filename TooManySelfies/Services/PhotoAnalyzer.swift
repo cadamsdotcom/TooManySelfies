@@ -1,5 +1,6 @@
 import CoreGraphics
 import Photos
+import CoreML
 import Vision
 
 struct PhotoAnalysis {
@@ -42,6 +43,7 @@ enum PhotoAnalyzer {
         _ assets: [PHAsset?],
         allowNetwork: Bool = false,
         maxConcurrent: Int = PhotoAnalyzer.maxConcurrent,
+        cpuOnly: Bool = false,
         onEach: (@Sendable (Int, AnalysisOutcome) async -> Void)? = nil
     ) async -> [AnalysisOutcome] {
         await withTaskGroup(of: (Int, AnalysisOutcome).self) { group in
@@ -53,7 +55,7 @@ enum PhotoAnalyzer {
                 let asset = assets[i]
                 group.addTask {
                     guard let asset, !Task.isCancelled else { return (i, .failed) }
-                    return (i, await analyze(asset, allowNetwork: allowNetwork))
+                    return (i, await analyze(asset, allowNetwork: allowNetwork, cpuOnly: cpuOnly))
                 }
                 next += 1
             }
@@ -65,7 +67,7 @@ enum PhotoAnalyzer {
                     let asset = assets[i]
                     group.addTask {
                         guard let asset, !Task.isCancelled else { return (i, .failed) }
-                        return (i, await analyze(asset, allowNetwork: allowNetwork))
+                        return (i, await analyze(asset, allowNetwork: allowNetwork, cpuOnly: cpuOnly))
                     }
                     next += 1
                 }
@@ -74,7 +76,8 @@ enum PhotoAnalyzer {
         }
     }
 
-    static func analyze(_ asset: PHAsset, allowNetwork: Bool) async -> AnalysisOutcome {
+    /// `cpuOnly`: for when the app is off screen, where iOS doesn't allow work on the GPU.
+    static func analyze(_ asset: PHAsset, allowNetwork: Bool, cpuOnly: Bool = false) async -> AnalysisOutcome {
         let loaded = await ImageLoader.analysisImage(for: asset, allowNetwork: allowNetwork)
         guard case .image(let cgImage, let orientation) = loaded else {
             if case .needsICloud = loaded { return .needsICloud }
@@ -82,14 +85,18 @@ enum PhotoAnalyzer {
         }
         let visionResult: PhotoAnalysis? = await withCheckedContinuation { (continuation: CheckedContinuation<PhotoAnalysis?, Never>) in
             visionQueue.async {
-                continuation.resume(returning: runVision(cgImage, orientation))
+                continuation.resume(returning: runVision(cgImage, orientation, cpuOnly: cpuOnly))
             }
         }
         guard var analysis = visionResult else { return .failed }
 
         do {
-            let observation = try await CalculateImageAestheticsScoresRequest()
-                .perform(on: cgImage, orientation: orientation)
+            var request = CalculateImageAestheticsScoresRequest()
+            if cpuOnly, let cpu = MLComputeDevice.allComputeDevices.first(where: isCPU) {
+                request.setComputeDevice(cpu, for: .main)
+                request.setComputeDevice(cpu, for: .postProcessing)
+            }
+            let observation = try await request.perform(on: cgImage, orientation: orientation)
             analysis.aesthetics = observation.overallScore
             analysis.isUtility = observation.isUtility
         } catch {
@@ -99,10 +106,20 @@ enum PhotoAnalyzer {
     }
 
     /// The synchronous Vision work. Runs on `visionQueue`.
-    private static func runVision(_ cgImage: CGImage, _ orientation: CGImagePropertyOrientation) -> PhotoAnalysis? {
+    private static func runVision(
+        _ cgImage: CGImage, _ orientation: CGImagePropertyOrientation, cpuOnly: Bool
+    ) -> PhotoAnalysis? {
         let featureRequest = VNGenerateImageFeaturePrintRequest()
         let qualityRequest = VNDetectFaceCaptureQualityRequest()
         let landmarksRequest = VNDetectFaceLandmarksRequest()
+        if cpuOnly {
+            for request in [featureRequest, qualityRequest, landmarksRequest] as [VNRequest] {
+                guard let stages = try? request.supportedComputeStageDevices else { continue }
+                for (stage, devices) in stages {
+                    if let cpu = devices.first(where: isCPU) { request.setComputeDevice(cpu, for: stage) }
+                }
+            }
+        }
         let handler = VNImageRequestHandler(cgImage: cgImage, orientation: orientation, options: [:])
         do {
             try handler.perform([featureRequest, qualityRequest, landmarksRequest])
@@ -133,6 +150,11 @@ enum PhotoAnalyzer {
             aesthetics: nil,
             isUtility: false
         )
+    }
+
+    private static func isCPU(_ device: MLComputeDevice) -> Bool {
+        if case .cpu = device { return true }
+        return false
     }
 
     // MARK: - Feature prints

@@ -1,7 +1,9 @@
+import BackgroundTasks
 import Observation
 import Photos
 import SwiftUI
 import UIKit
+import UserNotifications
 
 @MainActor
 @Observable
@@ -53,6 +55,10 @@ final class AppModel {
     @ObservationIgnored private var sizes: [String: Int64]
     @ObservationIgnored private var scanTask: Task<Void, Never>?
     @ObservationIgnored private var scanGeneration = 0
+    /// The running scan was started by iOS while the app was off screen.
+    @ObservationIgnored private var scanIsBackground = false
+    /// The count last put on the app icon, so it's only sent when it changes.
+    @ObservationIgnored private var lastBadge: Int?
     /// Counts main-thread regroups, so a background one can tell it has been overtaken.
     @ObservationIgnored private var regroupCount = 0
     @ObservationIgnored private var downloadTask: Task<Void, Never>?
@@ -94,11 +100,15 @@ final class AppModel {
         switch phase {
         case .active:
             authStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+            // A scan iOS started off screen runs slowly and to a deadline: start over at full speed.
+            if scanIsBackground { stopScan() }
             if isAuthorized { startScan() }
         case .background:
-            stopScan()
+            // iOS reports "background" when it launches the app for a refresh too.
+            if !scanIsBackground { stopScan() }
             stopICloudDownload()
             saveNow(synchronously: true)
+            Task { await scheduleBackgroundRefresh() }
         default:
             break
         }
@@ -168,6 +178,7 @@ final class AppModel {
         scanTask?.cancel()
         scanTask = nil
         scanGeneration += 1
+        scanIsBackground = false
         isScanning = false
         updateIdleTimer()
     }
@@ -186,7 +197,13 @@ final class AppModel {
         stopICloudDownload()
         records = [:]
         sizes = [:]
-        state = AppState()
+        // The app icon's count is a choice about the app, not about this library: it stays.
+        var fresh = AppState()
+        fresh.badgeAsked = state.badgeAsked
+        fresh.badgeEnabled = state.badgeEnabled
+        fresh.badgeIncludesCart = state.badgeIncludesCart
+        state = fresh
+        lastBadge = nil
         // Back to "nothing read yet". The index is still in memory, so without this the
         // library counted as loaded and the first-read screen was skipped straight to Home.
         scan = ScanStatus(phase: .indexing)
@@ -233,7 +250,8 @@ final class AppModel {
         UIApplication.shared.isIdleTimerDisabled = isScanning || download != nil
     }
 
-    private func runScan() async {
+    /// `background`: iOS started it with the app off screen, where the GPU is off limits.
+    private func runScan(background: Bool = false) async {
         // 1. Index the library (fast: metadata only).
         if !indexReady {
             scan = ScanStatus(phase: .indexing)
@@ -249,7 +267,10 @@ final class AppModel {
         pruneMissing()
         await regroupInBackground()
         if Task.isCancelled { return }
-        if !summariesReady { summariesReady = true }
+        if !summariesReady {
+            summariesReady = true
+            updateBadge()
+        }
 
         // 2. Measure file sizes (fast-ish, cached).
         let missing = index.infos.filter { sizes[$0.id] == nil }.map(\.id)
@@ -298,7 +319,12 @@ final class AppModel {
             }
 
             let flat = batch.flatMap { $0 }
-            let results = await PhotoAnalyzer.analyzeMany(flat.map { index.assets[$0] }, allowNetwork: false)
+            let results = await PhotoAnalyzer.analyzeMany(
+                flat.map { index.assets[$0] },
+                allowNetwork: false,
+                maxConcurrent: background ? 2 : PhotoAnalyzer.maxConcurrent,
+                cpuOnly: background
+            )
             if Task.isCancelled { return }
 
             var offset = 0
@@ -763,6 +789,109 @@ final class AppModel {
         cartBytes = state.cart.reduce(Int64(0)) { $0 + size($1.assetID) }
         cartEstimatedCount = state.cart.filter { isSizeEstimated($0.assetID) }.count
         cartSizesPending = state.cart.contains { sizes[$0.assetID] == nil && index.info[$0.assetID] != nil }
+        updateBadge()
+    }
+
+    // MARK: - App icon count
+
+    nonisolated static let refreshTaskID = "com.toomanyselfies.app.k7q3.refresh"
+
+    /// Puts what Home counts on the app icon: groups and large items for review, and,
+    /// unless switched off, items ready to delete.
+    private func updateBadge() {
+        // Until then the counts read zero, which isn't the same as "nothing waiting".
+        guard summariesReady else { return }
+        var count = 0
+        if state.badgeEnabled {
+            count = reviewGroupCount + largeCount + (state.badgeIncludesCart ? cartCount : 0)
+        }
+        guard count != lastBadge else { return }
+        lastBadge = count
+        // Without permission this does nothing.
+        UNUserNotificationCenter.current().setBadgeCount(count) { _ in }
+    }
+
+    /// The count is wanted and iOS allows it. Checked rather than remembered: Badges can
+    /// be switched off in iOS Settings at any time.
+    func badgeAllowed() async -> Bool {
+        guard state.badgeEnabled else { return false }
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        return settings.authorizationStatus == .authorized && settings.badgeSetting == .enabled
+    }
+
+    /// Turning it on asks iOS for permission to badge the icon: no alerts, no sounds.
+    /// iOS shows its prompt once; after a "Don't Allow" only iOS Settings can change it.
+    func setBadgeEnabled(_ on: Bool) async -> BadgeOutcome {
+        guard on else {
+            updateState { $0.badgeEnabled = false }
+            updateBadge()
+            BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.refreshTaskID)
+            return .off
+        }
+        let center = UNUserNotificationCenter.current()
+        let granted = (try? await center.requestAuthorization(options: [.badge])) ?? false
+        let settings = await center.notificationSettings()
+        let allowed = granted && settings.badgeSetting == .enabled
+        updateState { $0.badgeEnabled = allowed }
+        updateBadge()
+        return allowed ? .on : .blockedInSettings
+    }
+
+    func setBadgeIncludesCart(_ on: Bool) {
+        updateState { $0.badgeIncludesCart = on }
+        updateBadge()
+    }
+
+    /// Onboarding: the count was offered, and taken or skipped.
+    func finishBadgeIntro() {
+        updateState { $0.badgeAsked = true }
+    }
+
+    // MARK: - Background refresh
+
+    /// Asks iOS to wake the app some time later to bring the count up to date. iOS picks
+    /// the moment. Pointless without the count, so not asked for then.
+    func scheduleBackgroundRefresh() async {
+        guard await badgeAllowed() else { return }
+        let request = BGAppRefreshTaskRequest(identifier: Self.refreshTaskID)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 60 * 60)
+        try? BGTaskScheduler.shared.submit(request)
+    }
+
+    /// iOS has woken the app off screen: scan what's new and update the count. Does nothing
+    /// without the count to show for it — the next launch scans just the same.
+    func backgroundRefresh() async {
+        guard isAuthorized, state.firstReadDone else { return }
+        guard await badgeAllowed(), scanTask == nil else { return }
+        scanGeneration += 1
+        let generation = scanGeneration
+        scanIsBackground = true
+        isScanning = true
+        let task = Task { [weak self] in
+            await self?.runScan(background: true)
+            guard let self, self.scanGeneration == generation else { return }
+            self.scanTask = nil
+            self.scanIsBackground = false
+            self.isScanning = false
+        }
+        scanTask = task
+        // iOS allows about half a minute. Stop short of it, so there's time to save.
+        let deadline = Task {
+            try? await Task.sleep(for: .seconds(20))
+            task.cancel()
+        }
+        await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+        deadline.cancel()
+        // Cut short or not, count what was found. Unless the app has come on screen
+        // meanwhile and taken over with a scan of its own.
+        guard scanGeneration == generation else { return }
+        refreshSummaries()
+        saveNow(synchronously: true)
+        await scheduleBackgroundRefresh()
     }
 
     // MARK: - Status text
