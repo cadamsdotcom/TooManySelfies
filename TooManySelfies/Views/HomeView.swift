@@ -22,8 +22,8 @@ struct HomeView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
+                        // As wide as the cards, no narrower.
                         .frame(maxWidth: .infinity)
-                        .padding(.horizontal)
                 }
                 if model.authStatus == .limited {
                     Text("TooManySelfies only has access to some of your photos. Allow full access in Settings › Privacy & Security › Photos to scan everything.")
