@@ -479,7 +479,7 @@ private struct Card<Content: View>: View {
             }
         }
         .font(.subheadline)
-        .foregroundStyle(.primary)
+        .foregroundStyle(.secondary)
         .monospacedDigit()
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
