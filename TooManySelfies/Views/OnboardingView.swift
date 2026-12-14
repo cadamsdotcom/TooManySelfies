@@ -24,7 +24,7 @@ struct OnboardingIntroView: View {
                     .foregroundStyle(.secondary)
                 OnboardingPoint(
                     "square.on.square",
-                    "Similar photos and duplicates since \((model.state.reviewCutoff ?? Date()).formatted(date: .abbreviated, time: .omitted))"
+                    "Similar photos since \((model.state.reviewCutoff ?? Date()).formatted(date: .abbreviated, time: .omitted))"
                 )
                 OnboardingPoint("externaldrive", "Items of \(Format.bytes(model.state.largeMinBytes)) or more")
             }
@@ -78,7 +78,8 @@ private struct OnboardingPoint: View {
 
     var body: some View {
         Label {
-            Text(text).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
+            // Wraps rather than shrinking, so every line is the same size.
+            Text(text).font(.headline).fixedSize(horizontal: false, vertical: true)
         } icon: {
             // One width for every symbol, so the lines of text start level.
             Image(systemName: systemImage).foregroundStyle(.secondary).frame(width: 28)

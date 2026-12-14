@@ -90,7 +90,6 @@
 			children = (
 				E467153B6925C537FC546FA1 /* TooManySelfiesApp.swift */,
 			);
-			name = App;
 			path = App;
 			sourceTree = "<group>";
 		};
@@ -99,7 +98,6 @@
 			children = (
 				229DAA83EEF4723E08BAEB5D /* Support.swift */,
 			);
-			name = TooManySelfiesUITests;
 			path = TooManySelfiesUITests;
 			sourceTree = "<group>";
 		};
@@ -112,7 +110,6 @@
 				6A70B7986846122CE805C4B0 /* Views */,
 				0018517A551CB3BC2C37D7AD /* Assets.xcassets */,
 			);
-			name = TooManySelfies;
 			path = TooManySelfies;
 			sourceTree = "<group>";
 		};
@@ -121,7 +118,6 @@
 			children = (
 				4371C06250F084AD9114D449 /* Models.swift */,
 			);
-			name = Models;
 			path = Models;
 			sourceTree = "<group>";
 		};
@@ -137,7 +133,6 @@
 				EB147C0FC8E8CBF8E411C711 /* PhotoAnalyzer.swift */,
 				822B866F0158A5D435A1879A /* PlaceNames.swift */,
 			);
-			name = Services;
 			path = Services;
 			sourceTree = "<group>";
 		};
@@ -162,7 +157,6 @@
 				650DF58C99D6462290B2096B /* RootView.swift */,
 				237686527A99D77F0D4F2D90 /* SimilarReviewView.swift */,
 			);
-			name = Views;
 			path = Views;
 			sourceTree = "<group>";
 		};
@@ -237,6 +231,16 @@
 			attributes = {
 				LastSwiftUpdateCheck = 1600;
 				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					A131661CF2670F2C45DB8BE4 = {
+						DevelopmentTeam = J4NK4HMU2T;
+						ProvisioningStyle = Automatic;
+					};
+					CCE97069DCE6D0130D5E89DA = {
+						DevelopmentTeam = J4NK4HMU2T;
+						ProvisioningStyle = Automatic;
+					};
+				};
 			};
 			buildConfigurationList = 06D07B410939496673068E71 /* Build configuration list for PBXProject "TooManySelfies" */;
 			compatibilityVersion = "Xcode 3.2";
@@ -247,8 +251,6 @@
 				Base,
 			);
 			mainGroup = 5F9823D994B054460D3F7E3B;
-			minimizedProjectReferenceProxies = 0;
-			preferredProjectObjectVersion = 100;
 			productRefGroup = E85265A2FA3F8B5DE66EB06B /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -447,8 +449,7 @@
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_COMPILATION_MODE = wholemodule;
-				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_OPTIMIZATION_LEVEL = "-Owholemodule";
 				SWIFT_VERSION = 5.0;
 			};
 			name = Release;
