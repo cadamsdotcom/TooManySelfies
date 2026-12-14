@@ -59,8 +59,8 @@ struct HomeView: View {
             stat: similarStat,
             subtitle: similarSubtitle,
             destination: .similarList,
-            // Groups whose photos are all on the delete list aren't in the list.
-            enabled: model.libraryLoaded && model.groups.contains { $0.status != .done }
+            // Open even with nothing in it: the list says so, and fills in as the scan finds groups.
+            enabled: model.libraryLoaded
         )
     }
 
