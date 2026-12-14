@@ -250,6 +250,7 @@ struct HomeView: View {
             // Not "up to": this is what's on the list, not an estimate of what could be.
             statLabel: "Frees",
             subtitle: "Items go to Recently Deleted and can be recovered for 30 days.",
+            smallSubtitle: true,
             destination: .checkout,
             enabled: model.libraryLoaded,
             action: "Review & Delete",
@@ -328,6 +329,8 @@ private struct Card<Content: View>: View {
     /// There's something to review: the subtitle stands out, semibold and in the primary
     /// colour. Otherwise ("Nothing for review…") it's regular and grey.
     var hasItems = false
+    /// A note rather than a summary: the subtitle in caption size.
+    var smallSubtitle = false
     /// Where a tap anywhere on the card goes.
     let destination: Route
     /// Off: the card can't be tapped (its chevron goes), but still says what it holds.
@@ -487,7 +490,7 @@ private struct Card<Content: View>: View {
                 Text(part)
             }
         }
-        .font(.subheadline.weight(hasItems ? .semibold : .regular))
+        .font((smallSubtitle ? Font.caption : .subheadline).weight(hasItems ? .semibold : .regular))
         .foregroundStyle(hasItems ? .primary : .secondary)
         .monospacedDigit()
         .multilineTextAlignment(.center)
