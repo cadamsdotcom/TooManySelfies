@@ -74,7 +74,7 @@
 
 </defs>
 <rect width="1024" height="1024" fill="url(#bg)"/>
-<g transform="translate(512 512) scale(1.55)">
+<g transform="translate(512 512) scale(1.72)">
   <g filter="url(#shadow)" transform="translate(-80 -68)" opacity="0.95"><use href="#card-happy" xlink:href="#card-happy" x="-170" y="-210" width="340" height="420"/></g>
   <g filter="url(#shadow)" transform="translate(80 68)"><use href="#card-happy" xlink:href="#card-happy" x="-170" y="-210" width="340" height="420"/></g>
 </g>
