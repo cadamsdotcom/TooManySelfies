@@ -14,6 +14,11 @@ final class AppModel {
     var path: [Route] = []
     private(set) var state: AppState
     private(set) var groups: [PhotoGroup] = []      // newest first
+    /// Sets of copies of one photo, newest first. A set can also sit inside a similar group.
+    private(set) var duplicateGroups: [PhotoGroup] = []
+    /// Photos marked for deletion: those in a reviewed group that aren't kept.
+    /// Worked out from `state` whenever it changes.
+    private(set) var toDelete: Set<String> = []
     private(set) var scan = ScanStatus()
     private(set) var isScanning = false
     private(set) var scanJustCompleted = false
@@ -29,6 +34,11 @@ final class AppModel {
     /// Undecided groups from before the cutoff: listed, but not offered for review.
     private(set) var beforeCutoffGroupCount = 0
     private(set) var reclaimableBytes: Int64 = 0
+    private(set) var duplicateReviewCount = 0
+    private(set) var keptDuplicateCount = 0
+    /// Copies that Remove Duplicates would newly mark for deletion.
+    private(set) var duplicatesToRemove = 0
+    private(set) var duplicatesToRemoveBytes: Int64 = 0
     private(set) var largeCount = 0
     private(set) var largeBytes: Int64 = 0
     private(set) var keptLargeCount = 0
@@ -47,6 +57,11 @@ final class AppModel {
 
     /// Scores this close count as a tie for Best (the explainer shows them as equal).
     nonisolated static let bestTieTolerance: Float = 0.01
+    /// Mean pixel difference (0...1) at or under which two photos are copies: about 2.5
+    /// of 255 grey levels.
+    nonisolated static let duplicateThreshold: Float = 0.01
+    /// Copies keep their capture date. Look-alikes taken further apart than this aren't copies.
+    nonisolated static let duplicateWindow: Double = 1
 
     // MARK: Unobserved storage
 
@@ -70,6 +85,7 @@ final class AppModel {
         state = Persistence.load(AppState.self, file: .state) ?? AppState()
         records = Persistence.load([String: PhotoRecord].self, file: .records) ?? [:]
         sizes = Persistence.load([String: Int64].self, file: .sizes) ?? [:]
+        toDelete = Self.deletions(in: state)
         setDefaultCutoffIfNeeded()
     }
 
@@ -122,15 +138,22 @@ final class AppModel {
     /// Bytes used by an asset (measured, or estimated when Photos reports none).
     func size(_ id: String) -> Int64 { abs(sizes[id] ?? 0) }
     func isSizeEstimated(_ id: String) -> Bool { (sizes[id] ?? 0) < 0 }
-    func group(id: String) -> PhotoGroup? { groups.first { $0.id == id } }
-    func groupID(forDecision decisionID: String) -> String? { groups.first { $0.decisionID == decisionID }?.id }
+    func groups(_ kind: GroupKind) -> [PhotoGroup] { kind == .duplicates ? duplicateGroups : groups }
+    func group(id: String, kind: GroupKind) -> PhotoGroup? { groups(kind).first { $0.id == id } }
+    /// The current group with exactly these photos, if there still is one.
+    func group(key: Set<String>, kind: GroupKind) -> PhotoGroup? {
+        groups(kind).first { $0.memberIDs.count == key.count && $0.key == key }
+    }
 
     func isFavorite(_ id: String) -> Bool { index.assets[id]?.isFavorite == true }
+    func isKept(_ id: String) -> Bool { state.kept.contains(id) }
 
-    /// What a group keeps unless you change it: the Best photo, plus any favorites.
-    /// Favorites don't affect which photo is Best.
+    /// What a group keeps unless you change it. A reviewed group: what was kept. Otherwise
+    /// any of its photos already kept elsewhere; failing that, the Best photo plus favorites.
     func defaultKeepers(_ group: PhotoGroup) -> Set<String> {
-        Set(group.memberIDs.filter { $0 == group.suggestedKeeperID || isFavorite($0) })
+        let kept = Set(group.memberIDs.filter { state.kept.contains($0) })
+        if group.status != .toReview || !kept.isEmpty { return kept }
+        return Set(group.memberIDs.filter { $0 == group.suggestedKeeperID || isFavorite($0) })
     }
 
     func isBlurry(_ id: String, in group: PhotoGroup) -> Bool {
@@ -148,13 +171,13 @@ final class AppModel {
         if loaded != libraryLoaded { libraryLoaded = loaded }
     }
 
-    var cartCount: Int { state.cart.count }
+    var cartCount: Int { toDelete.count }
     /// True until every cart item's file size is known, so the total isn't shown as a partial sum.
     var cartSizeLoading: Bool { !indexReady || cartSizesPending }
     var cartSizeText: String {
         cartSizeLoading ? "Loading size…" : Format.bytes(cartBytes, estimated: cartEstimatedCount > 0)
     }
-    func isInCart(_ id: String) -> Bool { state.cart.contains { $0.assetID == id } }
+    func isInCart(_ id: String) -> Bool { toDelete.contains(id) }
 
     // MARK: - Scanning
 
@@ -203,6 +226,7 @@ final class AppModel {
         fresh.badgeEnabled = state.badgeEnabled
         fresh.badgeIncludesCart = state.badgeIncludesCart
         state = fresh
+        toDelete = []
         lastBadge = nil
         // Back to "nothing read yet". The index is still in memory, so without this the
         // library counted as loaded and the first-read screen was skipped straight to Home.
@@ -292,7 +316,7 @@ final class AppModel {
 
         // 3. Analyze bursts, newest first.
         let totalPhotos = index.bursts.reduce(0) { $0 + $1.count }
-        let snapshot = grouper()
+        let snapshot = grouper(.similar)
         let pending: [[String]] = await Task.detached(priority: .userInitiated) {
             Array(snapshot.index.bursts.filter { !snapshot.isAnalyzed($0) }.reversed())
         }.value
@@ -364,10 +388,12 @@ final class AppModel {
 
     private func storeBurst(_ burst: [String], _ outcomes: [AnalysisOutcome]) {
         let prints = outcomes.map { $0.analysis?.featurePrint }
+        let pixels = outcomes.map { $0.analysis?.pixels }
         for (i, id) in burst.enumerated() {
             let outcome = outcomes[i]
             let a = outcome.analysis
             var neighbors: [Float] = []
+            var pixelNeighbors: [Float] = []
             for k in 0..<min(Self.neighborCount, i) {
                 let j = i - 1 - k
                 if let mine = prints[i], let theirs = prints[j] {
@@ -375,12 +401,18 @@ final class AppModel {
                 } else {
                     neighbors.append(99)
                 }
+                if let mine = pixels[i], let theirs = pixels[j] {
+                    pixelNeighbors.append(PhotoAnalyzer.pixelDifference(mine, theirs))
+                } else {
+                    pixelNeighbors.append(99)
+                }
             }
             var needsICloud = false
             if case .needsICloud = outcome { needsICloud = true }
             records[id] = PhotoRecord(
                 previousID: i == 0 ? nil : burst[i - 1],
                 neighbors: neighbors,
+                pixelNeighbors: pixelNeighbors,
                 faceQuality: a?.faceQuality,
                 eyesClosed: a?.eyesClosed ?? false,
                 sharpness: a?.sharpness ?? 0,
@@ -422,11 +454,22 @@ final class AppModel {
             sizes = sizes.filter { known[$0.key] != nil }
             markDirty(.sizes)
         }
-        if state.cart.contains(where: { known[$0.assetID] == nil }) || state.keptLarge.contains(where: { known[$0] == nil }) {
-            updateState { s in
-                s.cart.removeAll { known[$0.assetID] == nil }
-                s.keptLarge = s.keptLarge.filter { known[$0] != nil }
+        forgetPhotos { known[$0] != nil }
+    }
+
+    /// Drops photos that are no longer in the library from what's kept and reviewed.
+    /// A reviewed group left with too few photos to be a group is dropped.
+    private func forgetPhotos(keeping exists: (String) -> Bool) {
+        let gone = state.kept.contains { !exists($0) } || state.reviewed.keys.contains { $0.contains { !exists($0) } }
+        guard gone else { return }
+        updateState { s in
+            s.kept = s.kept.filter(exists)
+            var rebuilt: [Set<String>: GroupKind] = [:]
+            for (key, kind) in s.reviewed {
+                let left = key.filter(exists)
+                if left.count >= (kind == .large ? 1 : 2) { rebuilt[left] = kind }
             }
+            s.reviewed = rebuilt
         }
     }
 
@@ -439,12 +482,17 @@ final class AppModel {
     }
 
     /// Everything grouping reads, as a snapshot that can be worked on off the main thread.
-    private func grouper() -> Grouper {
-        Grouper(
+    /// Similar groups and duplicate sets are the same grouping with different inputs.
+    private func grouper(_ kind: GroupKind) -> Grouper {
+        let duplicates = kind == .duplicates
+        return Grouper(
             index: index, records: records,
-            decisions: state.decisions, assetDecision: state.assetDecision,
-            threshold: Self.threshold(forPercent: state.similarityPercent),
-            window: state.timeWindow,
+            kept: state.kept, reviewed: state.reviewed,
+            kind: duplicates ? .duplicates : .similar,
+            distances: duplicates ? \.pixelNeighbors : \.neighbors,
+            threshold: duplicates ? Self.duplicateThreshold : Self.threshold(forPercent: state.similarityPercent),
+            window: duplicates ? Self.duplicateWindow : state.timeWindow,
+            groupsBurstShots: !duplicates,
             revision: PhotoAnalyzer.featurePrintRevision
         )
     }
@@ -453,19 +501,24 @@ final class AppModel {
     /// straight away; the scan uses `regroupInBackground`.
     func regroup() {
         regroupCount += 1
-        groups = grouper().groups()
+        groups = grouper(.similar).groups()
+        duplicateGroups = grouper(.duplicates).groups()
         groupsChanged()
     }
 
     /// Rebuilds the groups without holding up the UI: a whole-library pass that the scan
     /// repeats every couple of seconds.
     private func regroupInBackground() async {
-        let snapshot = grouper()
+        let similar = grouper(.similar)
+        let duplicates = grouper(.duplicates)
         let started = regroupCount
-        let result = await Task.detached(priority: .userInitiated) { snapshot.groups() }.value
-        // A user action regrouped meanwhile with newer decisions: this result is stale.
+        let result = await Task.detached(priority: .userInitiated) {
+            (similar.groups(), duplicates.groups())
+        }.value
+        // A user action regrouped meanwhile with newer choices: this result is stale.
         guard !Task.isCancelled, regroupCount == started else { return }
-        groups = result
+        groups = result.0
+        duplicateGroups = result.1
         groupsChanged()
     }
 
@@ -480,100 +533,160 @@ final class AppModel {
         Grouper.breakdown(records[id], maxSharpness: maxSharpness)
     }
 
-    /// Undecided and recent enough to be offered for review.
+    /// Not reviewed yet, and recent enough to be offered for review. The cutoff is for
+    /// similar groups only: duplicates of any age are offered.
     func needsReview(_ group: PhotoGroup) -> Bool {
-        group.status == .toReview && group.date >= (state.similarCutoff ?? .distantPast)
+        guard group.status == .toReview else { return false }
+        return group.kind == .duplicates || group.date >= (state.similarCutoff ?? .distantPast)
     }
 
     /// Next group to review, newest first. Kept groups and ones before the cutoff aren't offered.
-    func nextGroup(after currentID: String?) -> PhotoGroup? {
-        groups.first { needsReview($0) && $0.id != currentID }
+    func nextGroup(after currentID: String?, kind: GroupKind) -> PhotoGroup? {
+        groups(kind).first { needsReview($0) && $0.id != currentID }
     }
 
-    func reviewMonths() -> [(start: Date, count: Int)] {
+    func reviewCount(_ kind: GroupKind) -> Int {
+        kind == .duplicates ? duplicateReviewCount : reviewGroupCount
+    }
+
+    func reviewMonths(_ kind: GroupKind) -> [(start: Date, count: Int)] {
         let calendar = Calendar.current
         var counts: [Date: Int] = [:]
-        for g in groups where needsReview(g) {
+        for g in groups(kind) where needsReview(g) {
             let month = calendar.dateInterval(of: .month, for: g.date)?.start ?? g.date
             counts[month, default: 0] += 1
         }
         return counts.sorted { $0.key > $1.key }.map { (start: $0.key, count: $0.value) }
     }
 
-    func reviewCount(inMonthOf date: Date) -> Int {
-        groups.filter {
+    func reviewCount(inMonthOf date: Date, kind: GroupKind) -> Int {
+        groups(kind).filter {
             needsReview($0) && Calendar.current.isDate($0.date, equalTo: date, toGranularity: .month)
         }.count
     }
 
-    func firstReviewGroup(inMonthOf date: Date) -> PhotoGroup? {
-        groups.first {
+    func firstReviewGroup(inMonthOf date: Date, kind: GroupKind) -> PhotoGroup? {
+        groups(kind).first {
             needsReview($0) && Calendar.current.isDate($0.date, equalTo: date, toGranularity: .month)
         }
     }
 
-    // MARK: - Decisions & cart
+    // MARK: - Reviewing & the delete list
 
-    /// Saves what to keep in a group; the rest go on the delete list. Keeping every
-    /// photo files the group under "Kept".
-    func applyGroup(_ group: PhotoGroup, keepers: Set<String>) {
-        let decisionID = group.decisionID ?? UUID().uuidString
-        let status: GroupStatus = keepers.isSuperset(of: group.memberIDs) ? .kept : .done
+    /// What a review changed, so it can be put back exactly.
+    struct ReviewUndo {
+        let key: Set<String>
+        /// Which of its photos were kept before.
+        let keptBefore: Set<String>
+        /// Whether it had been reviewed before (it can be reviewed again).
+        let reviewedBefore: GroupKind?
+    }
+
+    /// The photos in reviewed groups that aren't kept.
+    private static func deletions(in state: AppState) -> Set<String> {
+        var result = Set<String>()
+        for key in state.reviewed.keys {
+            for id in key where !state.kept.contains(id) { result.insert(id) }
+        }
+        return result
+    }
+
+    /// Records a review: these photos were seen together, and `keepers` are the ones kept.
+    /// The others stop being kept, here and everywhere else they appear.
+    private static func record(_ key: Set<String>, kind: GroupKind, keepers: Set<String>, in s: inout AppState) -> ReviewUndo {
+        let undo = ReviewUndo(key: key, keptBefore: key.intersection(s.kept), reviewedBefore: s.reviewed[key])
+        s.kept.subtract(key)
+        s.kept.formUnion(keepers.intersection(key))
+        s.reviewed[key] = kind
+        return undo
+    }
+
+    /// Saves which photos of a group to keep; the rest go on the delete list. Keeping
+    /// every photo files the group under "Kept".
+    @discardableResult
+    func review(_ group: PhotoGroup, keepers: Set<String>) -> ReviewUndo {
+        var undo: ReviewUndo!
+        updateState { s in undo = Self.record(group.key, kind: group.kind, keepers: keepers, in: &s) }
+        regroup()
+        return undo
+    }
+
+    /// Puts back what a review changed.
+    func undoReview(_ undo: ReviewUndo) {
         updateState { s in
-            s.decisions[decisionID] = GroupDecision(
-                id: decisionID, status: status, keeperIDs: keepers,
-                memberIDs: Set(group.memberIDs), decidedAt: Date()
-            )
-            for id in group.memberIDs { s.assetDecision[id] = decisionID }
-            s.cart.removeAll { $0.decisionID == decisionID }
-            for id in group.memberIDs where !keepers.contains(id) {
-                s.cart.removeAll { $0.assetID == id }
-                s.cart.append(CartItem(assetID: id, source: .similar, decisionID: decisionID, addedAt: Date()))
+            s.kept.subtract(undo.key)
+            s.kept.formUnion(undo.keptBefore)
+            s.reviewed[undo.key] = undo.reviewedBefore
+        }
+        regroup()
+    }
+
+    /// Back to review, with what was kept still kept. Its deletions leave the list.
+    func unreview(_ key: Set<String>) {
+        updateState { s in s.reviewed[key] = nil }
+        regroup()
+    }
+
+    /// Reviews every duplicate set still to review, keeping each one's default keepers.
+    func removeAllDuplicates() {
+        let sets = duplicateGroups.filter { needsReview($0) }
+        guard !sets.isEmpty else { return }
+        let keepers = sets.map { defaultKeepers($0) }
+        updateState { s in
+            for (set, keep) in zip(sets, keepers) {
+                _ = Self.record(set.key, kind: .duplicates, keepers: keep, in: &s)
             }
         }
         regroup()
     }
 
-    func undoDecision(_ decisionID: String) {
-        updateState { s in
-            s.cart.removeAll { $0.decisionID == decisionID }
-            s.decisions[decisionID] = nil
-            s.assetDecision = s.assetDecision.filter { $0.value != decisionID }
-        }
-        regroup()
-    }
-
-    /// Takes every favorite out of the cart: similar-group photos become keepers,
-    /// large items are marked kept.
+    /// Keeps every favorite that's on the delete list.
     func keepFavoritesInCart() {
-        let favorites = state.cart.filter { isFavorite($0.assetID) }
+        let favorites = toDelete.filter { isFavorite($0) }
         guard !favorites.isEmpty else { return }
-        updateState { s in
-            for item in favorites {
-                s.cart.removeAll { $0.assetID == item.assetID }
-                if let d = item.decisionID { s.decisions[d]?.keeperIDs.insert(item.assetID) }
-                if item.source == .large { s.keptLarge.insert(item.assetID) }
-            }
-        }
-        refreshSummaries()
+        updateState { s in s.kept.formUnion(favorites) }
+        regroup()
     }
 
+    /// Everything on the delete list goes back to review. Nothing is deleted.
     func clearCart() {
-        let decisionIDs = Set(state.cart.compactMap(\.decisionID))
         updateState { s in
-            s.cart.removeAll()
-            for d in decisionIDs { s.decisions[d] = nil }
-            s.assetDecision = s.assetDecision.filter { !decisionIDs.contains($0.value) }
+            s.reviewed = s.reviewed.filter { key, _ in key.isSubset(of: s.kept) }
         }
         regroup()
     }
 
+    /// The reviewed groups that have something to delete, for checkout: groups newest
+    /// first like the review order, large items largest first.
+    func cartRows() -> [(key: Set<String>, kind: GroupKind)] {
+        let rows = state.reviewed.filter { key, _ in !key.isSubset(of: state.kept) }
+        var newest: [Set<String>: Int] = [:]
+        for key in rows.keys { newest[key] = key.compactMap { index.position[$0] }.min() ?? -1 }
+        return rows
+            .map { (key: $0.key, kind: $0.value) }
+            .sorted { a, b in
+                if a.kind != b.kind { return a.kind.rawValue < b.kind.rawValue }
+                if a.kind == .large {
+                    return (a.key.first.map(size) ?? 0) > (b.key.first.map(size) ?? 0)
+                }
+                return newest[a.key]! > newest[b.key]!
+            }
+    }
+
+    /// Photos of a reviewed group that still exist, oldest first.
+    func members(of key: Set<String>) -> [String] {
+        key.compactMap { id in index.position[id].map { (id, $0) } }
+            .sorted { $0.1 < $1.1 }
+            .map(\.0)
+    }
+
+    /// Items not yet reviewed as large items, largest first. Ones already on the delete
+    /// list are left out: there's nothing to decide about them.
     func largeQueue() -> [String] {
-        let inCart = Set(state.cart.map(\.assetID))
-        return sizes
+        sizes
             .filter {
                 abs($0.value) >= state.largeMinBytes && index.info[$0.key] != nil
-                    && !state.keptLarge.contains($0.key) && !inCart.contains($0.key)
+                    && state.reviewed[[$0.key]] == nil && !toDelete.contains($0.key)
             }
             .sorted { abs($0.value) > abs($1.value) }
             .map(\.key)
@@ -581,11 +694,10 @@ final class AppModel {
 
     /// Undecided items under the size cutoff, largest first: the rest of the library.
     func belowCutoffLargeItems() -> [String] {
-        let inCart = Set(state.cart.map(\.assetID))
-        return sizes
+        sizes
             .filter {
                 abs($0.value) < state.largeMinBytes && index.info[$0.key] != nil
-                    && !state.keptLarge.contains($0.key) && !inCart.contains($0.key)
+                    && state.reviewed[[$0.key]] == nil && !toDelete.contains($0.key)
             }
             .sorted { abs($0.value) > abs($1.value) }
             .map(\.key)
@@ -593,65 +705,31 @@ final class AppModel {
 
     /// Large items the user chose to keep, largest first.
     func keptLargeItems() -> [String] {
-        state.keptLarge
-            .filter { index.info[$0] != nil }
+        state.reviewed
+            .compactMap { key, kind in kind == .large && key.count == 1 ? key.first : nil }
+            .filter { index.info[$0] != nil && state.kept.contains($0) }
             .sorted { size($0) > size($1) }
     }
 
-    func markLarge(_ id: String, delete: Bool) {
-        updateState { s in
-            if delete {
-                s.keptLarge.remove(id)
-                if !s.cart.contains(where: { $0.assetID == id }) {
-                    s.cart.append(CartItem(assetID: id, source: .large, decisionID: nil, addedAt: Date()))
-                }
-            } else {
-                s.keptLarge.insert(id)
-                s.cart.removeAll { $0.assetID == id && $0.source == .large }
-            }
-        }
-        refreshSummaries()
+    /// A large item reviewed on its own: kept, or marked for deletion.
+    @discardableResult
+    func markLarge(_ id: String, delete: Bool) -> ReviewUndo {
+        var undo: ReviewUndo!
+        updateState { s in undo = Self.record([id], kind: .large, keepers: delete ? [] : [id], in: &s) }
+        // Kept or not, it can change the groups it's in.
+        regroup()
+        return undo
     }
 
-    func undoLarge(_ id: String) {
-        updateState { s in
-            s.keptLarge.remove(id)
-            s.cart.removeAll { $0.assetID == id && $0.source == .large }
-        }
-        refreshSummaries()
-    }
-
-    /// Members of a decided group that still exist, oldest first.
-    func members(ofDecision decisionID: String) -> [String] {
-        guard let d = state.decisions[decisionID] else { return [] }
-        return d.memberIDs
-            .compactMap { id in index.position[id].map { (id, $0) } }
-            .sorted { $0.1 < $1.1 }
-            .map(\.0)
-    }
-
-    /// The cart's similar-group decisions, newest first like the review order.
-    func cartDecisionIDs() -> [String] {
-        var oldest: [String: Int] = [:]
-        for item in state.cart {
-            guard let d = item.decisionID, let members = state.decisions[d]?.memberIDs else { continue }
-            if oldest[d] == nil {
-                oldest[d] = members.compactMap { index.position[$0] }.min() ?? -1
-            }
-        }
-        return oldest.sorted { $0.value > $1.value }.map(\.key)
-    }
-
-    /// Deletes the given cart items (all of them if nil) in one batch; the rest stay in
-    /// the cart. iOS asks the user to confirm; deleted items go to Recently Deleted.
+    /// Deletes the given photos (everything on the delete list if nil) in one batch; the
+    /// rest stay on the list. iOS asks the user to confirm; deleted items go to Recently Deleted.
     func checkout(_ only: [String]? = nil) async -> CheckoutOutcome {
-        let inCart = Set(state.cart.map(\.assetID))
-        let ids = only.map { $0.filter(inCart.contains) } ?? Array(inCart)
+        let ids = only.map { Array(Set($0).intersection(toDelete)) } ?? Array(toDelete)
         guard !ids.isEmpty else { return .cancelled }
-        let toDelete = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil)
+        let assets = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil)
         do {
             try await PHPhotoLibrary.shared().performChanges {
-                PHAssetChangeRequest.deleteAssets(toDelete)
+                PHAssetChangeRequest.deleteAssets(assets)
             }
         } catch {
             if (error as? PHPhotosError)?.code == .userCancelled { return .cancelled }
@@ -668,7 +746,7 @@ final class AppModel {
         lastDeletion = DeletionResult(
             count: deleted.count, bytes: bytes, estimated: deleted.contains { isSizeEstimated($0) }
         )
-        updateState { s in s.cart.removeAll { deleted.contains($0.assetID) } }
+        forgetPhotos { !deleted.contains($0) }
         // Totals are right straight away; the re-index then drops the deleted photos from groups.
         refreshSummaries()
         stopScan()
@@ -766,13 +844,23 @@ final class AppModel {
             return sum + g.memberIDs.filter { !keep.contains($0) }.reduce(Int64(0)) { $0 + size($1) }
         }
 
-        let inCart = Set(state.cart.map(\.assetID))
+        let duplicateReview = duplicateGroups.filter { needsReview($0) }
+        duplicateReviewCount = duplicateReview.count
+        keptDuplicateCount = duplicateGroups.filter { $0.status == .kept }.count
+        var removable = Set<String>()
+        for g in duplicateReview {
+            let keep = defaultKeepers(g)
+            for id in g.memberIDs where !keep.contains(id) && !toDelete.contains(id) { removable.insert(id) }
+        }
+        duplicatesToRemove = removable.count
+        duplicatesToRemoveBytes = removable.reduce(Int64(0)) { $0 + size($1) }
+
         var count = 0
         var bytes: Int64 = 0
         var estimates = false
         var smaller = 0
         for (id, raw) in sizes {
-            guard index.info[id] != nil, !inCart.contains(id), !state.keptLarge.contains(id) else { continue }
+            guard index.info[id] != nil, !toDelete.contains(id), state.reviewed[[id]] == nil else { continue }
             guard abs(raw) >= state.largeMinBytes else {
                 smaller += 1
                 continue
@@ -784,11 +872,11 @@ final class AppModel {
         largeCount = count
         smallerItemCount = smaller
         largeBytes = bytes
-        keptLargeCount = state.keptLarge.filter { index.info[$0] != nil }.count
+        keptLargeCount = keptLargeItems().count
         largeHasEstimates = estimates
-        cartBytes = state.cart.reduce(Int64(0)) { $0 + size($1.assetID) }
-        cartEstimatedCount = state.cart.filter { isSizeEstimated($0.assetID) }.count
-        cartSizesPending = state.cart.contains { sizes[$0.assetID] == nil && index.info[$0.assetID] != nil }
+        cartBytes = toDelete.reduce(Int64(0)) { $0 + size($1) }
+        cartEstimatedCount = toDelete.filter { isSizeEstimated($0) }.count
+        cartSizesPending = toDelete.contains { sizes[$0] == nil && index.info[$0] != nil }
         updateBadge()
     }
 
@@ -796,14 +884,14 @@ final class AppModel {
 
     nonisolated static let refreshTaskID = "com.toomanyselfies.app.k7q3.refresh"
 
-    /// Puts what Home counts on the app icon: groups and large items for review, and,
-    /// unless switched off, items ready to delete.
+    /// Puts what Home counts on the app icon: groups and large items for review, duplicates
+    /// to remove, and, unless switched off, items ready to delete.
     private func updateBadge() {
         // Until then the counts read zero, which isn't the same as "nothing waiting".
         guard summariesReady else { return }
         var count = 0
         if state.badgeEnabled {
-            count = reviewGroupCount + largeCount + (state.badgeIncludesCart ? cartCount : 0)
+            count = reviewGroupCount + largeCount + duplicatesToRemove + (state.badgeIncludesCart ? cartCount : 0)
         }
         guard count != lastBadge else { return }
         lastBadge = count
@@ -920,6 +1008,7 @@ final class AppModel {
 
     private func updateState(_ change: (inout AppState) -> Void) {
         change(&state)
+        toDelete = Self.deletions(in: state)
         markDirty(.state)
     }
 
@@ -958,17 +1047,24 @@ final class AppModel {
     }
 }
 
-/// Builds the similar-photo groups from a snapshot of the library, scan records and
-/// decisions. A value with no ties to the model, so it can run off the main thread.
+/// Builds groups from a snapshot of the library, scan records and the user's choices.
+/// A value with no ties to the model, so it can run off the main thread. Similar groups
+/// and duplicate sets are this same grouping with different inputs.
 struct Grouper: @unchecked Sendable {
     let index: LibraryIndex
     let records: [String: PhotoRecord]
-    let decisions: [String: GroupDecision]
-    let assetDecision: [String: String]
-    /// Feature-print distance at or under which two photos look alike.
+    let kept: Set<String>
+    let reviewed: [Set<String>: GroupKind]
+    let kind: GroupKind
+    /// Which of a record's distances to its neighbors to read.
+    let distances: KeyPath<PhotoRecord, [Float]>
+    /// Distance at or under which two photos belong together.
     let threshold: Float
     /// Max seconds between two shots for them to be grouped.
     let window: Double
+    /// Burst-mode shots (same `burstIdentifier`) always group. Not for duplicates:
+    /// burst frames are separate photos.
+    let groupsBurstShots: Bool
     let revision: Int
 
     func isAnalyzed(_ burst: [String]) -> Bool {
@@ -983,7 +1079,7 @@ struct Grouper: @unchecked Sendable {
 
     /// Groups = photos that look alike AND were taken close together, merged
     /// transitively (union-find), so alternating angles (A, B, A, B) stay together.
-    /// Burst-mode shots (same `burstIdentifier`) always group. Newest first.
+    /// Newest first.
     func groups() -> [PhotoGroup] {
         var result: [PhotoGroup] = []
         for burst in index.bursts where isAnalyzed(burst) {
@@ -1008,13 +1104,13 @@ struct Grouper: @unchecked Sendable {
             let infos = burst.map { index.info[$0] }
             for i in 1..<n {
                 guard let record = records[burst[i]], let date = infos[i]?.date else { continue }
-                for (k, distance) in record.neighbors.enumerated() {
+                for (k, distance) in record[keyPath: distances].enumerated() {
                     let j = i - 1 - k
                     guard j >= 0, let other = infos[j]?.date else { break }
                     if date.timeIntervalSince(other) > window { break }
                     if distance <= threshold { union(i, j) }
                 }
-                if let burstID = infos[i]?.burstIdentifier {
+                if groupsBurstShots, let burstID = infos[i]?.burstIdentifier {
                     for j in 0..<i where infos[j]?.burstIdentifier == burstID { union(i, j) }
                 }
             }
@@ -1031,25 +1127,27 @@ struct Grouper: @unchecked Sendable {
 
     private func makeGroup(_ ids: [String]) -> PhotoGroup {
         let maxSharp = ids.compactMap { records[$0]?.sharpness }.max() ?? 0
-        // Of the photos tied for the top score (within `bestTieTolerance`), the most recent
-        // is Best. `ids` is oldest first.
+        // Of the photos tied for the top score (within `bestTieTolerance`), a favorite is
+        // Best, then the most recent. `ids` is oldest first.
         let scores = ids.map { Self.breakdown(records[$0], maxSharpness: maxSharp).total }
         let top = scores.max() ?? 0
-        let best = ids.indices.last { scores[$0] >= top - AppModel.bestTieTolerance }.map { ids[$0] } ?? ids[0]
-        let decisionID = ids.lazy.compactMap { assetDecision[$0] }.first
-        var status = decisionID.flatMap { decisions[$0]?.status } ?? .toReview
-        // Decisions saved before "kept" existed: done with nothing to delete is kept.
-        if status == .done, let keepers = decisionID.flatMap({ decisions[$0]?.keeperIDs }),
-           keepers.isSuperset(of: ids) {
-            status = .kept
+        let tied = ids.indices.filter { scores[$0] >= top - AppModel.bestTieTolerance }
+        let bestIndex = tied.last { index.assets[ids[$0]]?.isFavorite == true } ?? tied.last
+        let best = bestIndex.map { ids[$0] } ?? ids[0]
+        // Reviewed only if exactly these photos were shown together.
+        let status: GroupStatus
+        if reviewed[Set(ids)] == nil {
+            status = .toReview
+        } else {
+            status = ids.allSatisfy(kept.contains) ? .kept : .done
         }
         return PhotoGroup(
             id: ids[0],
+            kind: kind,
             memberIDs: ids,
             date: index.info[ids[0]]?.date ?? .distantPast,
             suggestedKeeperID: best,
             maxSharpness: maxSharp,
-            decisionID: decisionID,
             status: status
         )
     }
@@ -1091,13 +1189,16 @@ enum RecordRepair {
                     cursor = records[earlier]?.previousID
                 }
                 guard compared.count == record.neighbors.count,
+                      record.pixelNeighbors.count == record.neighbors.count,
                       compared.contains(where: { known[$0] == nil }) else { continue }
 
                 var survivors: [String] = []
                 var distances: [Float] = []
+                var pixelDistances: [Float] = []
                 for (k, earlier) in compared.enumerated() where known[earlier] != nil {
                     survivors.append(earlier)
                     distances.append(record.neighbors[k])
+                    pixelDistances.append(record.pixelNeighbors[k])
                 }
                 // Deleting can also split a burst, so only as far back as it now goes; and
                 // the survivors must be exactly the photos now before this one.
@@ -1108,6 +1209,7 @@ enum RecordRepair {
                 var repaired = record
                 repaired.previousID = i == 0 ? nil : burst[i - 1]
                 repaired.neighbors = Array(distances.prefix(count))
+                repaired.pixelNeighbors = Array(pixelDistances.prefix(count))
                 repairs[id] = repaired
             }
         }

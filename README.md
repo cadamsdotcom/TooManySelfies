@@ -3,6 +3,10 @@
 A personal iPhone app for cleaning up the photo library:
 
 - **Similar Photos**: groups near-duplicate shots (bursts, selfies from slightly different angles, someone blinking) and suggests the best one. It uses Apple's Vision framework, entirely on the device.
+- **Duplicates**: finds copies of a photo, such as those made with Photos' **Duplicate**: same capture date (within a second), nearly the same pixels. **Remove Duplicates** keeps one copy of each (a favorite if there is one, otherwise the newest) and puts the rest on the delete list.
+  - iOS's own Utilities › Duplicates album and its Merge aren't available to apps, so the results can differ from Apple's. Copies with a different date (saved again from Messages, say) aren't found.
+  - Unlike Merge, removing doesn't carry album memberships, captions or other details over to the copy that's kept.
+  - Photos that are only in iCloud aren't checked until they're downloaded.
 - **Large Items**: steps through your biggest photos and videos, largest first.
 
 On first launch it explains itself, shows the two settings that decide what you're asked to review, and reads your library before Home appears:
@@ -34,8 +38,8 @@ Similarity analysis needs a real device. The Simulator lacks parts of Vision.
 | Part | File |
 |---|---|
 | Library index, and "bursts" (photos taken ≤60 s apart) | `Services/LibraryIndex.swift` |
-| Vision analysis: feature print, face quality, eyes, sharpness, aesthetics | `Services/PhotoAnalyzer.swift` |
-| Scanning, grouping, best-shot scoring, cart, deletion | `Services/AppModel.swift` |
+| Vision analysis: feature print, face quality, eyes, sharpness, aesthetics; a tiny grayscale copy for duplicates | `Services/PhotoAnalyzer.swift` |
+| Scanning, grouping (similar and duplicates), best-shot scoring, what's kept and reviewed, deletion | `Services/AppModel.swift` |
 | Screens | `Views/` |
 
 - Only photos in "bursts" (each taken within 60 s of the one before) are analyzed. A photo with nothing taken within a minute of it can't have a near-duplicate.

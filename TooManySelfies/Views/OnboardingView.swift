@@ -110,7 +110,7 @@ struct BadgeIntroView: View {
                 Text("See review count?")
                     .font(.largeTitle.bold())
                     .padding(.top, 8)
-                Text("TooManySelfies helps you remove similar and large photos and videos. The number on the app icon tells you how much needs review.")
+                Text("TooManySelfies helps you remove similar, duplicate and large photos and videos. The number on the app icon tells you how much needs review.")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -120,6 +120,7 @@ struct BadgeIntroView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 OnboardingPoint("square.on.square", "Similar photos for review")
+                OnboardingPoint("plus.square.on.square", "Duplicates to remove")
                 OnboardingPoint("externaldrive", "Large items for review")
                 OnboardingPoint("trash", "Items ready to delete")
             }

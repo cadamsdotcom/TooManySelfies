@@ -10,7 +10,8 @@ struct LargeItemsReviewView: View {
     @Environment(AppModel.self) private var model
     @State private var queue: [String] = []
     @State private var position = 0
-    @State private var history: [String] = []
+    /// Items decided here, latest last, with what each decision changed.
+    @State private var history: [(id: String, undo: AppModel.ReviewUndo)] = []
     @State private var loaded = false
     @State private var place: String?
 
@@ -112,7 +113,7 @@ struct LargeItemsReviewView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             // A kept item is opened on its own from the list, so there's no position to show.
-            Text(model.state.keptLarge.contains(id)
+            Text(model.state.reviewed[[id]] == .large && model.isKept(id)
                  ? "Kept earlier"
                  : "Item \((queue.firstIndex(of: id) ?? position) + 1) of \(queue.count)")
                 .font(.caption2)
@@ -127,19 +128,19 @@ struct LargeItemsReviewView: View {
     }
 
     private func decide(_ id: String, delete: Bool) {
-        model.markLarge(id, delete: delete)
+        let undo = model.markLarge(id, delete: delete)
         if startID != nil {
             _ = model.path.popLast()
             return
         }
-        history.append(id)
+        history.append((id: id, undo: undo))
         position = (queue.firstIndex(of: id) ?? position) + 1
     }
 
     private func undo() {
         guard let last = history.popLast() else { return }
-        model.undoLarge(last)
-        position = queue.firstIndex(of: last) ?? max(0, position - 1)
+        model.undoReview(last.undo)
+        position = queue.firstIndex(of: last.id) ?? max(0, position - 1)
     }
 }
 
@@ -158,7 +159,7 @@ struct LargeItemsListView: View {
                     ForEach(kept, id: \.self) { id in
                         row(id)
                             .swipeActions {
-                                Button("Review Again") { model.undoLarge(id) }
+                                Button("Review Again") { model.unreview([id]) }
                                     .tint(.orange)
                             }
                     }

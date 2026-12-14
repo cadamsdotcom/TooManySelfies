@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// The "checkout": every pending deletion, reviewable and editable, applied as one batch.
-/// Each group or large item has a checkbox (checked by default); only checked ones are deleted,
-/// and unchecked ones stay in the cart.
+/// Each reviewed group or large item with something to delete is a row with a checkbox
+/// (checked by default); only checked ones are deleted, and unchecked ones stay for later.
 struct CheckoutView: View {
     @Environment(AppModel.self) private var model
     @State private var working = false
@@ -10,18 +10,22 @@ struct CheckoutView: View {
     /// Why the last deletion failed, for the alert.
     @State private var failure: String?
     // Unchecked rows are tracked (not checked ones), so anything new defaults to checked.
-    @State private var uncheckedDecisions: Set<String> = []
-    @State private var uncheckedLarge: Set<String> = []
+    @State private var unchecked: Set<Set<String>> = []
 
     var body: some View {
-        let cart = model.state.cart
-        let decisionIDs = model.cartDecisionIDs()
-        let large = cart.filter { $0.source == .large }
-        let selected = cart.filter(isChecked).map(\.assetID)
-        let allChecked = selected.count == cart.count
+        let rows = model.cartRows()
+        let similar = rows.filter { $0.kind == .similar }
+        let duplicates = rows.filter { $0.kind == .duplicates }
+        let large = rows.filter { $0.kind == .large }
+        // A photo can be in two rows (a duplicate set and its similar group): it's deleted
+        // if either is checked, and counted once.
+        let selected = Array(Set(rows.filter { !unchecked.contains($0.key) }.flatMap(\.key))
+            .intersection(model.toDelete))
+        let cartCount = model.cartCount
+        let allChecked = selected.count == cartCount
 
         Group {
-            if cart.isEmpty {
+            if rows.isEmpty {
                 ContentUnavailableView(
                     "Nothing to delete yet",
                     systemImage: "trash",
@@ -30,52 +34,29 @@ struct CheckoutView: View {
             } else {
                 List {
                     Section {
-                        summary(selected: selected, cartCount: cart.count, allChecked: allChecked,
-                                groups: decisionIDs.count, large: large.count)
+                        summary(selected: selected, cartCount: cartCount, allChecked: allChecked,
+                                similar: similar.count, duplicates: duplicates.count, large: large.count,
+                                rows: rows.map(\.key))
                     }
 
-                    if !decisionIDs.isEmpty {
-                        Section("Similar groups") {
-                            ForEach(decisionIDs, id: \.self) { decisionID in
-                                checkRow(checked: !uncheckedDecisions.contains(decisionID)) {
-                                    uncheckedDecisions.formSymmetricDifference([decisionID])
-                                } content: {
-                                    // A tap anywhere (thumbnails included) opens the group.
-                                    HStack {
-                                        CheckoutGroupRow(decisionID: decisionID)
-                                        // Matches the arrow on the NavigationLink rows below.
-                                        Image(systemName: "chevron.right")
-                                            .font(.footnote.weight(.semibold))
-                                            .foregroundStyle(.tertiary)
-                                    }
-                                        .contentShape(Rectangle())
-                                        .onTapGesture {
-                                            if let groupID = model.groupID(forDecision: decisionID) {
-                                                model.path.append(.similar(start: groupID))
-                                            }
-                                        }
-                                }
-                                .swipeActions {
-                                    Button("Undo Group") { model.undoDecision(decisionID) }
-                                        .tint(.orange)
-                                }
-                            }
-                        }
-                    }
+                    groupSection("Similar groups", similar)
+                    groupSection("Duplicates", duplicates)
 
                     if !large.isEmpty {
                         Section("Large Items") {
-                            ForEach(large) { item in
-                                checkRow(checked: !uncheckedLarge.contains(item.assetID)) {
-                                    uncheckedLarge.formSymmetricDifference([item.assetID])
-                                } content: {
-                                    NavigationLink(value: Route.large(start: item.assetID)) {
-                                        LargeItemRow(assetID: item.assetID)
+                            ForEach(large, id: \.key) { row in
+                                if let id = row.key.first {
+                                    checkRow(checked: !unchecked.contains(row.key)) {
+                                        unchecked.formSymmetricDifference([row.key])
+                                    } content: {
+                                        NavigationLink(value: Route.large(start: id)) {
+                                            LargeItemRow(assetID: id)
+                                        }
                                     }
-                                }
-                                .swipeActions {
-                                    Button("Keep") { model.markLarge(item.assetID, delete: false) }
-                                        .tint(.green)
+                                    .swipeActions {
+                                        Button("Keep") { model.markLarge(id, delete: false) }
+                                            .tint(.green)
+                                    }
                                 }
                             }
                         }
@@ -88,7 +69,7 @@ struct CheckoutView: View {
         .navigationTitle("Review & Delete")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if !cart.isEmpty {
+            if !rows.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Clear") { confirmClear = true }
                 }
@@ -106,19 +87,41 @@ struct CheckoutView: View {
         }
     }
 
-    private func isChecked(_ item: CartItem) -> Bool {
-        if let d = item.decisionID { return !uncheckedDecisions.contains(d) }
-        return !uncheckedLarge.contains(item.assetID)
+    @ViewBuilder
+    private func groupSection(_ title: String, _ rows: [(key: Set<String>, kind: GroupKind)]) -> some View {
+        if !rows.isEmpty {
+            Section(title) {
+                ForEach(rows, id: \.key) { row in
+                    checkRow(checked: !unchecked.contains(row.key)) {
+                        unchecked.formSymmetricDifference([row.key])
+                    } content: {
+                        // A tap anywhere (thumbnails included) opens the group.
+                        HStack {
+                            CheckoutGroupRow(key: row.key)
+                            // Matches the arrow on the NavigationLink rows below.
+                            Image(systemName: "chevron.right")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                // Only while the group still has exactly these photos.
+                                if let group = model.group(key: row.key, kind: row.kind) {
+                                    model.path.append(.review(row.kind, start: group.id))
+                                }
+                            }
+                    }
+                    .swipeActions {
+                        Button("Undo Group") { model.unreview(row.key) }
+                            .tint(.orange)
+                    }
+                }
+            }
+        }
     }
 
-    private func setAll(checked: Bool) {
-        if checked {
-            uncheckedDecisions = []
-            uncheckedLarge = []
-        } else {
-            uncheckedDecisions = Set(model.state.cart.compactMap(\.decisionID))
-            uncheckedLarge = Set(model.state.cart.filter { $0.decisionID == nil }.map(\.assetID))
-        }
+    private func setAll(checked: Bool, rows: [Set<String>]) {
+        unchecked = checked ? [] : Set(rows)
     }
 
     private func sizeText(_ ids: [String]) -> String {
@@ -128,7 +131,10 @@ struct CheckoutView: View {
     }
 
     @ViewBuilder
-    private func summary(selected: [String], cartCount: Int, allChecked: Bool, groups: Int, large: Int) -> some View {
+    private func summary(
+        selected: [String], cartCount: Int, allChecked: Bool,
+        similar: Int, duplicates: Int, large: Int, rows: [Set<String>]
+    ) -> some View {
         let estimated = selected.filter { model.isSizeEstimated($0) }.count
         let shared = selected.filter { model.info($0)?.isShared == true }.count
         let favorites = selected.filter { model.isFavorite($0) }.count
@@ -142,12 +148,12 @@ struct CheckoutView: View {
                     .monospacedDigit()
                 Spacer()
                 Button(allChecked ? "Deselect All" : "Select All") {
-                    setAll(checked: !allChecked)
+                    setAll(checked: !allChecked, rows: rows)
                 }
                 .font(.subheadline)
                 .buttonStyle(.borderless)
             }
-            Text(summaryLine(groups: groups, large: large))
+            Text(summaryLine(similar: similar, duplicates: duplicates, large: large))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             if estimated > 0 && !model.cartSizeLoading {
@@ -247,9 +253,10 @@ struct CheckoutView: View {
         }
     }
 
-    private func summaryLine(groups: Int, large: Int) -> String {
+    private func summaryLine(similar: Int, duplicates: Int, large: Int) -> String {
         var parts: [String] = []
-        if groups > 0 { parts.append("From \(Format.plural(groups, "similar group"))") }
+        if similar > 0 { parts.append("From \(Format.plural(similar, "similar group"))") }
+        if duplicates > 0 { parts.append("\(Format.plural(duplicates, "duplicate set"))") }
         if large > 0 { parts.append("\(Format.plural(large, "large item"))") }
         return parts.joined(separator: " · ")
     }
@@ -258,10 +265,11 @@ struct CheckoutView: View {
 private struct CheckoutGroupRow: View {
     @Environment(AppModel.self) private var model
     @ScaledMetric(relativeTo: .caption2) private var keepLabelSize: CGFloat = 9
-    let decisionID: String
+    /// The reviewed group's photos.
+    let key: Set<String>
 
     var body: some View {
-        let members = model.members(ofDecision: decisionID)
+        let members = model.members(of: key)
         let deleting = members.filter { model.isInCart($0) }
         let firstDate = members.first.flatMap { model.info($0)?.date }
 

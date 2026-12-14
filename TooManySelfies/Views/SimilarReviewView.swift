@@ -1,13 +1,15 @@
 import SwiftUI
 
-/// Steps through similar-photo groups one at a time.
+/// Steps through similar-photo groups, or duplicate sets, one at a time.
 struct SimilarReviewView: View {
+    var kind: GroupKind = .similar
     /// Opened by tapping a group in a list: review it, then go back.
     /// nil (Review Many): step through every group to review, newest first.
     var startID: String? = nil
     @Environment(AppModel.self) private var model
     @State private var currentID: String?
-    @State private var history: [String] = []
+    /// Groups reviewed (or jumped away from) here, latest last, with what each review changed.
+    @State private var history: [(id: String, undo: AppModel.ReviewUndo?)] = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selection: String?
     @State private var keepers: Set<String> = []
@@ -26,7 +28,7 @@ struct SimilarReviewView: View {
     @State private var pageID: String?
     @State private var pagerUserScrolling = false
 
-    private var group: PhotoGroup? { currentID.flatMap { model.group(id: $0) } }
+    private var group: PhotoGroup? { currentID.flatMap { model.group(id: $0, kind: kind) } }
 
     var body: some View {
         Group {
@@ -36,7 +38,7 @@ struct SimilarReviewView: View {
                 caughtUp
             }
         }
-        .navigationTitle(group.map { $0.date.formatted(.dateTime.month(.wide).year()) } ?? "Similar Photos")
+        .navigationTitle(group.map { $0.date.formatted(.dateTime.month(.wide).year()) } ?? kind.listTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -53,11 +55,11 @@ struct SimilarReviewView: View {
         .onAppear {
             guard !started else { return }
             started = true
-            load(startID.flatMap { model.group(id: $0) } ?? model.nextGroup(after: nil))
+            load(startID.flatMap { model.group(id: $0, kind: kind) } ?? model.nextGroup(after: nil, kind: kind))
         }
-        .onChange(of: model.groups) {
+        .onChange(of: model.groups(kind)) {
             // New groups found by the scan while we were "caught up".
-            if group == nil, let next = model.nextGroup(after: nil) { load(next) }
+            if group == nil, let next = model.nextGroup(after: nil, kind: kind) { load(next) }
         }
     }
 
@@ -293,13 +295,13 @@ struct SimilarReviewView: View {
     /// Months that still have groups to review. Hidden when there are none.
     @ViewBuilder
     private var monthMenu: some View {
-        let months = model.reviewMonths()
+        let months = model.reviewMonths(kind)
         if !months.isEmpty {
             Menu {
                 ForEach(months, id: \.start) { month in
                     Button("\(month.start.formatted(.dateTime.month(.wide).year())) · \(month.count)") {
-                        if let current = currentID { history.append(current) }
-                        load(model.firstReviewGroup(inMonthOf: month.start))
+                        if let current = currentID { history.append((id: current, undo: nil)) }
+                        load(model.firstReviewGroup(inMonthOf: month.start, kind: kind))
                     }
                 }
             } label: {
@@ -330,15 +332,7 @@ struct SimilarReviewView: View {
     private func load(_ group: PhotoGroup?) {
         currentID = group?.id
         guard let group else { return }
-        if group.status == .kept {
-            keepers = Set(group.memberIDs)
-        } else if let decisionID = group.decisionID,
-           let decision = model.state.decisions[decisionID],
-           decision.status == .done {
-            keepers = decision.keeperIDs.intersection(group.memberIDs)
-        } else {
-            keepers = model.defaultKeepers(group)
-        }
+        keepers = model.defaultKeepers(group)
         selection = group.suggestedKeeperID
     }
 
@@ -355,23 +349,23 @@ struct SimilarReviewView: View {
     private func apply(_ group: PhotoGroup, keeping kept: Set<String>) {
         // Opened by tapping it in a list (Similar Photos or checkout): save and go back.
         let revisiting = startID != nil
-        history.append(group.id)
-        model.applyGroup(group, keepers: kept)
+        history.append((id: group.id, undo: model.review(group, keepers: kept)))
         if revisiting {
             _ = model.path.popLast()
             return
         }
-        load(model.nextGroup(after: group.id))
+        load(model.nextGroup(after: group.id, kind: kind))
     }
 
-    /// Back to the last group decided here, with that decision reversed (as Undo does
-    /// for large items).
+    /// Back to the last group reviewed here, with what was kept before put back (as Undo
+    /// does for large items).
     private func undo() {
-        while let previous = history.popLast() {
-            guard let decided = model.group(id: previous) else { continue }
-            if let decisionID = decided.decisionID { model.undoDecision(decisionID) }
-            load(model.group(id: previous))
-            return
+        guard let last = history.popLast() else { return }
+        if let undo = last.undo {
+            model.undoReview(undo)
+            load(model.group(id: last.id, kind: kind) ?? model.group(key: undo.key, kind: kind))
+        } else {
+            load(model.group(id: last.id, kind: kind))
         }
     }
 }
@@ -399,7 +393,7 @@ private struct BestExplainer: View {
                 .font(.headline)
             Text(summary(this: this, other: other, isBest: isBest, tiedWith: scores.filter {
                 $0.key != id && abs($0.value.total - this.total) <= AppModel.bestTieTolerance
-            }.count))
+            }.count, bestIsFavorite: model.isFavorite(group.suggestedKeeperID)))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -431,7 +425,7 @@ private struct BestExplainer: View {
                 }
             }
 
-            Text("Rank \(rank) of \(group.memberIDs.count). Points add up and the highest total is Best. Faces count most, then sharpness; closed eyes lose a point. Favorites are kept by default but don't count toward Best.")
+            Text("Rank \(rank) of \(group.memberIDs.count). Points add up and the highest total is Best. Faces count most, then sharpness; closed eyes lose a point. Favorites are kept by default, and win ties for Best.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -486,13 +480,20 @@ private struct BestExplainer: View {
 
     /// One sentence on the biggest difference between the winner and the loser.
     /// `tiedWith`: how many other photos score the same as this one (within the tie tolerance).
-    private func summary(this: ScoreBreakdown, other: ScoreBreakdown?, isBest: Bool, tiedWith: Int) -> String {
+    private func summary(
+        this: ScoreBreakdown, other: ScoreBreakdown?, isBest: Bool, tiedWith: Int, bestIsFavorite: Bool
+    ) -> String {
         guard this.analyzed else { return "This photo hasn't been analyzed yet, so it can't be Best." }
         guard let other else { return "It's the only photo that could be scored." }
         let winner = isBest ? this : other
         let loser = isBest ? other : this
         if abs(winner.total - loser.total) <= AppModel.bestTieTolerance {
-            // Ties go to the most recent photo, so Best's ties are all earlier photos.
+            // Ties go to a favorite, then to the most recent photo.
+            if bestIsFavorite {
+                guard isBest else { return "It's tied with Best. Best is a favorite, so it's picked." }
+                return "Picked as Best: it's tied with \(Format.plural(tiedWith, "other photo")), and it's a favorite."
+            }
+            // Otherwise Best's ties are all earlier photos.
             guard isBest else { return "It's tied with Best. The latest is picked as Best." }
             return tiedWith > 1
                 ? "Picked as Best: it's tied with \(tiedWith) earlier photos, and it's the latest."
@@ -522,7 +523,7 @@ private struct ReviewProgressText: View {
         if group.status == .kept {
             Text("Kept earlier")
         } else {
-            Text("\(model.reviewCount(inMonthOf: group.date)) left this month · \(model.reviewGroupCount) for review in total")
+            Text("\(model.reviewCount(inMonthOf: group.date, kind: group.kind)) left this month · \(model.reviewCount(group.kind)) for review in total")
         }
     }
 }
@@ -534,17 +535,32 @@ private extension View {
     }
 }
 
-/// Every similar-photo group, by month, before stepping through them one at a time.
+extension GroupKind {
+    var listTitle: String {
+        switch self {
+        case .similar: "Similar Photos"
+        case .duplicates: "Duplicates"
+        case .large: "Large Items"
+        }
+    }
+}
+
+/// Every similar-photo group (or duplicate set), by month, before stepping through them
+/// one at a time.
 struct SimilarListView: View {
+    var kind: GroupKind = .similar
     @Environment(AppModel.self) private var model
+    @State private var confirmRemove = false
     /// Scroll position for the month scrubber. Read only by the scrubber, so scrolling
     /// doesn't redraw the list.
     @State private var scrub = ScrubState()
 
     var body: some View {
-        let review = model.groups.filter { model.needsReview($0) }
-        let older = model.groups.filter { $0.status == .toReview && !model.needsReview($0) }
-        let kept = model.groups.filter { $0.status == .kept }
+        let all = model.groups(kind)
+        let review = all.filter { model.needsReview($0) }
+        // Duplicates have no cutoff, so for them this is always empty.
+        let older = all.filter { $0.status == .toReview && !model.needsReview($0) }
+        let kept = all.filter { $0.status == .kept }
         // One run of months, newest first. The cutoff can fall inside a month, which then
         // appears on both sides of the "Before cutoff" marker.
         let reviewMonths = byMonth(review)
@@ -558,10 +574,8 @@ struct SimilarListView: View {
                         ForEach(kept) { group in
                             row(group)
                                 .swipeActions {
-                                    if let decisionID = group.decisionID {
-                                        Button("Review Again") { model.undoDecision(decisionID) }
-                                            .tint(.orange)
-                                    }
+                                    Button("Review Again") { model.unreview(group.key) }
+                                        .tint(.orange)
                                 }
                         }
                     }
@@ -631,21 +645,44 @@ struct SimilarListView: View {
                     ContentUnavailableView(
                         "Nothing for review",
                         systemImage: "square.on.square",
-                        description: Text(model.isScanning ? "Groups will appear as the scan finds them." : "No similar photos found.")
+                        description: Text(emptyText)
                     )
                 }
             }
             // Pinned below the list, so it stays put while scrolling.
             .safeAreaInset(edge: .bottom) {
-                NavigationLink(value: Route.similar(start: nil)) {
-                    Text("Review Many").frame(maxWidth: .infinity)
+                HStack(spacing: 12) {
+                    NavigationLink(value: Route.review(kind, start: nil)) {
+                        Text("Review Many").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.action)
+                    .disabled(review.isEmpty)
+                    if kind == .duplicates {
+                        // Keeps one copy of each set (or its favorites); nothing is deleted
+                        // until checkout.
+                        Button {
+                            confirmRemove = true
+                        } label: {
+                            Text("Remove \(Format.plural(model.duplicatesToRemove, "Duplicate"))")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.action(.destructive))
+                        .disabled(model.duplicatesToRemove == 0)
+                    }
                 }
-                .buttonStyle(.action)
-                .disabled(review.isEmpty)
                 .padding()
                 .background(.bar)
             }
-            .navigationTitle("Similar Photos")
+            .confirmationDialog(
+                "Remove \(Format.plural(model.duplicatesToRemove, "duplicate"))?",
+                isPresented: $confirmRemove,
+                titleVisibility: .visible
+            ) {
+                Button("Remove Duplicates", role: .destructive) { model.removeAllDuplicates() }
+            } message: {
+                Text("One copy of each photo is kept: a favorite if there is one, otherwise the newest. The other copies go on the Review & Delete list. Nothing is deleted yet.")
+            }
+            .navigationTitle(kind.listTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -667,6 +704,13 @@ struct SimilarListView: View {
                 CartToolbarItem()
             }
         }
+    }
+
+    private var emptyText: String {
+        if model.isScanning {
+            return kind == .duplicates ? "Duplicates will appear as the scan finds them." : "Groups will appear as the scan finds them."
+        }
+        return kind == .duplicates ? "No duplicates found." : "No similar photos found."
     }
 
     /// Groups split by month, keeping their order (newest first).
@@ -691,7 +735,7 @@ struct SimilarListView: View {
         let bytes = group.memberIDs
             .filter { !keep.contains($0) }
             .reduce(Int64(0)) { $0 + model.size($1) }
-        return NavigationLink(value: Route.similar(start: group.id)) {
+        return NavigationLink(value: Route.review(kind, start: group.id)) {
             HStack(spacing: 12) {
                 HStack(spacing: 2) {
                     ForEach(shown, id: \.self) { id in

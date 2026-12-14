@@ -9,6 +9,9 @@ struct PhotoRecord: Codable {
     /// Visual distances (0 = identical ... ~1.4) to the previous photos in the burst:
     /// `neighbors[0]` is the photo just before, `neighbors[1]` the one before that, etc.
     var neighbors: [Float]
+    /// How different the photos look pixel for pixel (0 = identical ... 1), for the same
+    /// neighbors as `neighbors`; 99 when either couldn't be analyzed. Finds duplicates.
+    var pixelNeighbors: [Float]
     /// Mean Vision face-capture quality (0...1); nil when no faces were found.
     var faceQuality: Float?
     var eyesClosed: Bool
@@ -56,55 +59,44 @@ struct ScoreBreakdown {
     }
 }
 
-enum GroupStatus: String, Codable {
+/// Worked out from `AppState.reviewed` and `AppState.kept` each time; never stored.
+enum GroupStatus {
     case toReview
-    /// Every photo kept: nothing to delete, and not offered for review again.
-    /// Stored as "skipped", its name before Skip became Keep All.
-    case kept = "skipped"
-    /// Decided, with photos marked for deletion.
+    /// Reviewed, with every photo kept: nothing to delete.
+    case kept
+    /// Reviewed, with photos marked for deletion.
     case done
 }
 
-struct GroupDecision: Codable, Identifiable {
-    var id: String
-    var status: GroupStatus
-    var keeperIDs: Set<String>
-    var memberIDs: Set<String>
-    var decidedAt: Date
+/// Which list a group belongs to. Large items are reviewed one at a time, as groups of one.
+enum GroupKind: String, Codable {
+    case similar, duplicates, large
 }
 
-enum CartSource: String, Codable {
-    case similar, large
-}
-
-struct CartItem: Codable, Identifiable, Hashable {
-    var id: String { assetID }
-    var assetID: String
-    var source: CartSource
-    /// For items from a similar group: the group decision that put it here.
-    var decisionID: String?
-    var addedAt: Date
-}
-
-/// A group of similar photos, derived from the library + scan records.
+/// A group of similar photos, or of duplicates, derived from the library + scan records.
 struct PhotoGroup: Identifiable, Equatable {
-    /// The oldest member's id.
+    /// The oldest member's id. A duplicate set and the similar group around it can share it.
     let id: String
+    let kind: GroupKind
     /// Oldest first.
     let memberIDs: [String]
     let date: Date
     let suggestedKeeperID: String
     let maxSharpness: Float
-    let decisionID: String?
     let status: GroupStatus
+
+    /// Its photos, as `AppState.reviewed` records them.
+    var key: Set<String> { Set(memberIDs) }
 }
 
 /// Everything small the app persists (decisions, cart, settings).
 struct AppState: Codable {
-    var decisions: [String: GroupDecision] = [:]
-    var assetDecision: [String: String] = [:]
-    var cart: [CartItem] = []
-    var keptLarge: Set<String> = []
+    /// Photos the user chose to keep, wherever they chose it. A kept photo is never deleted.
+    var kept: Set<String> = []
+    /// Every group the user has reviewed, keyed by exactly the photos it showed. Its photos
+    /// that aren't kept are the ones to delete. A group whose photos have changed since
+    /// (a new photo, a different threshold) has a different key, so it's back to review.
+    var reviewed: [Set<String>: GroupKind] = [:]
     /// How alike photos must look to be grouped, as a percentage (55...95).
     var similarityPercent: Double = 70
     /// Max seconds between two shots for them to be grouped.
@@ -168,9 +160,9 @@ enum CheckoutOutcome {
 
 enum Route: Hashable {
     /// Lists shown before reviewing.
-    case similarList, largeList
+    case similarList, duplicatesList, largeList
     /// Step-by-step review, starting at the given group or item (nil: the first one).
-    case similar(start: String?), large(start: String?)
+    case similar(start: String?), duplicates(start: String?), large(start: String?)
     case checkout, done
 }
 
@@ -180,10 +172,8 @@ extension AppState {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = AppState()
-        decisions = try c.decodeIfPresent([String: GroupDecision].self, forKey: .decisions) ?? d.decisions
-        assetDecision = try c.decodeIfPresent([String: String].self, forKey: .assetDecision) ?? d.assetDecision
-        cart = try c.decodeIfPresent([CartItem].self, forKey: .cart) ?? d.cart
-        keptLarge = try c.decodeIfPresent(Set<String>.self, forKey: .keptLarge) ?? d.keptLarge
+        kept = try c.decodeIfPresent(Set<String>.self, forKey: .kept) ?? d.kept
+        reviewed = try c.decodeIfPresent([Set<String>: GroupKind].self, forKey: .reviewed) ?? d.reviewed
         similarityPercent = try c.decodeIfPresent(Double.self, forKey: .similarityPercent) ?? d.similarityPercent
         timeWindow = try c.decodeIfPresent(Double.self, forKey: .timeWindow) ?? d.timeWindow
         lastFullScan = try c.decodeIfPresent(Date.self, forKey: .lastFullScan)
@@ -194,5 +184,16 @@ extension AppState {
         badgeAsked = try c.decodeIfPresent(Bool.self, forKey: .badgeAsked) ?? d.badgeAsked
         badgeEnabled = try c.decodeIfPresent(Bool.self, forKey: .badgeEnabled) ?? d.badgeEnabled
         badgeIncludesCart = try c.decodeIfPresent(Bool.self, forKey: .badgeIncludesCart) ?? d.badgeIncludesCart
+    }
+}
+
+extension Route {
+    /// Step-by-step review of one kind of group, starting at `start` (nil: the first one).
+    static func review(_ kind: GroupKind, start: String?) -> Route {
+        switch kind {
+        case .similar: .similar(start: start)
+        case .duplicates: .duplicates(start: start)
+        case .large: .large(start: start)
+        }
     }
 }

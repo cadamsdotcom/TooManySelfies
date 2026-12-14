@@ -220,6 +220,11 @@ enum Format {
         "\(n.formatted()) \(word)\(n == 1 ? "" : "s")"
     }
 
+    /// For words that don't just take an "s": "1 copy", "3 copies".
+    static func plural(_ n: Int, _ singular: String, _ plural: String) -> String {
+        "\(n.formatted()) \(n == 1 ? singular : plural)"
+    }
+
     static func eta(_ seconds: TimeInterval) -> String {
         let minutes = Int((seconds / 60).rounded())
         if minutes < 1 { return "<1 min" }

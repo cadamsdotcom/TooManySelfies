@@ -12,6 +12,8 @@ struct HomeView: View {
                 // First: it's what the app is doing right now.
                 if showsStatus { statusCard }
                 similarCard
+                // Only when there's something to remove, or kept sets to go back to.
+                if model.duplicatesToRemove > 0 || model.keptDuplicateCount > 0 { duplicatesCard }
                 largeCard
                 if model.cartCount > 0 { cartCard }
                 if model.authStatus == .limited {
@@ -39,12 +41,12 @@ struct HomeView: View {
         .confirmationDialog("Rescan entire library?", isPresented: $confirmRescan, titleVisibility: .visible) {
             Button("Rescan") { model.rescanEverything() }
         } message: {
-            Text("Every photo is analyzed again. Your decisions and cart are kept.")
+            Text("Every photo is analyzed again. What you've kept and marked for deletion stays.")
         }
         .confirmationDialog("Clear all app data?", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("Clear App Data", role: .destructive) { model.clearAllData() }
         } message: {
-            Text("Forgets scan results, decisions and the cart, then starts a fresh scan. Your photos aren't touched.")
+            Text("Forgets scan results, what you've kept and what's marked for deletion, then starts a fresh scan. Your photos aren't touched.")
         }
     }
 
@@ -64,6 +66,28 @@ struct HomeView: View {
             // Groups whose photos are all on the delete list aren't in the list.
             .disabled(!model.libraryLoaded || !model.groups.contains { $0.status != .done })
         }
+    }
+
+    private var duplicatesCard: some View {
+        Card(
+            title: "Duplicates",
+            icon: .symbol("plus.square.on.square"),
+            stat: model.duplicatesToRemove > 0 ? .value(Format.bytes(model.duplicatesToRemoveBytes)) : .none,
+            subtitle: duplicatesSubtitle
+        ) {
+            NavigationLink(value: Route.duplicatesList) {
+                Text("Review").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.action)
+            .disabled(!model.libraryLoaded)
+        }
+    }
+
+    private var duplicatesSubtitle: String {
+        if model.duplicatesToRemove == 0 {
+            return nothingForReview(kept: model.keptDuplicateCount, other: 0, "")
+        }
+        return "\(Format.plural(model.duplicatesToRemove, "copy", "copies")) to remove, in \(Format.plural(model.duplicateReviewCount, "set"))"
     }
 
     /// There's a scan or download to report on, or photos that are only in iCloud.
@@ -532,7 +556,7 @@ struct SensitivitySheet: View {
                 } footer: {
                     Text(badgeBlocked
                         ? "Badges are turned off for TooManySelfies in iOS Settings."
-                        : "How many groups and large items are for review. TooManySelfies never sends alerts.")
+                        : "How many groups and large items are for review, and duplicates to remove. TooManySelfies never sends alerts.")
                 }
             }
             .navigationTitle("Settings")
