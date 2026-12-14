@@ -261,7 +261,7 @@ struct HomeView: View {
             Text("That’s everything!")
                 .font(.title3.weight(.semibold))
             if let cutoff = model.state.reviewCutoff {
-                Text("That’s everything since \(cutoff.formatted(date: .abbreviated, time: .omitted))…")
+                Text("That’s everything since \(cutoff.formatted(date: .abbreviated, time: .omitted)).")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
