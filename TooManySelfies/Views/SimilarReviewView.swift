@@ -14,6 +14,9 @@ struct SimilarReviewView: View {
     @State private var selection: String?
     @State private var keepers: Set<String> = []
     @State private var started = false
+    /// Review Many found nothing For Review, so it runs on through the groups from before
+    /// the cutoff as though there were none.
+    @State private var ignoringCutoff = false
     @State private var place: String?
     /// Bumped on each long-press, for its haptic.
     @State private var longPresses = 0
@@ -55,11 +58,12 @@ struct SimilarReviewView: View {
         .onAppear {
             guard !started else { return }
             started = true
-            load(startID.flatMap { model.group(id: $0, kind: kind) } ?? model.nextGroup(after: nil, kind: kind))
+            if startID == nil, model.onlyBeforeCutoffLeft(kind) { ignoringCutoff = true }
+            load(startID.flatMap { model.group(id: $0, kind: kind) } ?? next(after: nil))
         }
         .onChange(of: model.groups(kind)) {
             // New groups found by the scan while we were "caught up".
-            if group == nil, let next = model.nextGroup(after: nil, kind: kind) { load(next) }
+            if group == nil, let next = next(after: nil) { load(next) }
         }
     }
 
@@ -187,7 +191,7 @@ struct SimilarReviewView: View {
     private func header(_ group: PhotoGroup) -> some View {
         let kept = keepers.intersection(group.memberIDs).count
         return VStack(spacing: 2) {
-            ReviewProgressText(group: group)
+            ReviewProgressText(group: group, ignoringCutoff: ignoringCutoff)
             Text("Keeping \(kept) of \(group.memberIDs.count)")
                 .fontWeight(.semibold)
         }
@@ -305,13 +309,13 @@ struct SimilarReviewView: View {
     /// Months that still have groups to review. Hidden when there are none.
     @ViewBuilder
     private var monthMenu: some View {
-        let months = model.reviewMonths(kind)
+        let months = model.reviewMonths(kind, ignoringCutoff: ignoringCutoff)
         if !months.isEmpty {
             Menu {
                 ForEach(months, id: \.start) { month in
                     Button("\(month.start.formatted(.dateTime.month(.wide).year())) · \(month.count)") {
                         if let current = currentID { history.append((id: current, undo: nil)) }
-                        load(model.firstReviewGroup(inMonthOf: month.start, kind: kind))
+                        load(model.firstReviewGroup(inMonthOf: month.start, kind: kind, ignoringCutoff: ignoringCutoff))
                     }
                 }
             } label: {
@@ -346,6 +350,10 @@ struct SimilarReviewView: View {
         selection = group.suggestedKeeperID
     }
 
+    private func next(after id: String?) -> PhotoGroup? {
+        model.nextGroup(after: id, kind: kind, ignoringCutoff: ignoringCutoff)
+    }
+
     private func toggle(_ id: String) {
         toggles += 1
         if keepers.contains(id) { keepers.remove(id) } else { keepers.insert(id) }
@@ -364,7 +372,7 @@ struct SimilarReviewView: View {
             _ = model.path.popLast()
             return
         }
-        load(model.nextGroup(after: group.id, kind: kind))
+        load(next(after: group.id))
     }
 
     /// Back to the last group reviewed here, with what was kept before put back (as Undo
@@ -559,12 +567,13 @@ private struct BestExplainer: View {
 private struct ReviewProgressText: View {
     @Environment(AppModel.self) private var model
     let group: PhotoGroup
+    var ignoringCutoff = false
 
     var body: some View {
         if group.status == .kept {
             Text("Kept earlier")
         } else {
-            Text("\(model.reviewCount(inMonthOf: group.date, kind: group.kind)) left this month · \(model.reviewCount(group.kind)) for review in total")
+            Text("\(model.reviewCount(inMonthOf: group.date, kind: group.kind, ignoringCutoff: ignoringCutoff)) left this month · \(model.reviewCount(group.kind, ignoringCutoff: ignoringCutoff)) for review in total")
         }
     }
 }
@@ -696,31 +705,33 @@ struct SimilarListView: View {
                         Text("Review Many").frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.action)
-                    .disabled(review.isEmpty)
+                    // With nothing For Review, it runs on the groups from before the cutoff.
+                    .disabled(review.isEmpty && older.isEmpty)
                     if kind == .duplicates {
                         // Keeps one copy of each set (or its favorites); nothing is deleted
                         // until checkout.
                         Button {
                             confirmRemove = true
                         } label: {
-                            Text("Remove \(Format.plural(model.duplicatesToRemove, "Duplicate"))")
+                            Text("Remove \(Format.plural(model.removableNow, "Duplicate"))")
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.action(.destructive))
-                        .disabled(model.duplicatesToRemove == 0)
+                        .disabled(model.removableNow == 0)
                     }
                 }
                 .padding()
                 .background(.bar)
             }
             .confirmationDialog(
-                "Remove \(Format.plural(model.duplicatesToRemove, "duplicate"))?",
+                "Remove \(Format.plural(model.removableNow, "duplicate"))?",
                 isPresented: $confirmRemove,
                 titleVisibility: .visible
             ) {
                 Button("Remove Duplicates", role: .destructive) { model.removeAllDuplicates() }
             } message: {
-                Text("One copy of each photo is kept: a favorite if there is one, otherwise the newest. The other copies go on the Review & Delete list. Nothing is deleted yet.")
+                Text((model.duplicatesToRemove == 0 ? "These are from before the cutoff. " : "")
+                     + "One copy of each photo is kept: a favorite if there is one, otherwise the newest. The other copies go on the Review & Delete list. Nothing is deleted yet.")
             }
             .navigationTitle(kind.listTitle)
             .navigationBarTitleDisplayMode(.inline)

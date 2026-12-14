@@ -38,8 +38,12 @@ final class AppModel {
     private(set) var keptDuplicateCount = 0
     /// Duplicate sets not reviewed yet from before the cutoff: listed, but not offered for review.
     private(set) var beforeCutoffDuplicateCount = 0
-    /// Copies that Remove Duplicates would newly mark for deletion.
+    /// Copies that Remove Duplicates would newly mark for deletion, from the For Review sets.
+    /// What Home and the badge count.
     private(set) var duplicatesToRemove = 0
+    /// The same for the sets from before the cutoff: what Remove Duplicates does once
+    /// nothing is For Review.
+    private(set) var olderDuplicatesToRemove = 0
     private(set) var duplicatesToRemoveBytes: Int64 = 0
     private(set) var largeCount = 0
     private(set) var largeBytes: Int64 = 0
@@ -638,33 +642,50 @@ final class AppModel {
     }
 
     /// Next group to review, newest first. Kept groups and ones before the cutoff aren't offered.
-    func nextGroup(after currentID: String?, kind: GroupKind) -> PhotoGroup? {
-        groups(kind).first { needsReview($0) && $0.id != currentID }
+    /// Offered when stepping through. `ignoringCutoff`: any group not reviewed yet, as when
+    /// Review Many runs on the groups from before the cutoff because nothing newer is left.
+    func isOffered(_ group: PhotoGroup, ignoringCutoff: Bool) -> Bool {
+        ignoringCutoff ? group.status == .toReview : needsReview(group)
     }
 
-    func reviewCount(_ kind: GroupKind) -> Int {
-        kind == .duplicates ? duplicateReviewCount : reviewGroupCount
+    /// Next group to review, newest first. Kept groups aren't offered, nor (unless
+    /// `ignoringCutoff`) ones from before the cutoff.
+    func nextGroup(after currentID: String?, kind: GroupKind, ignoringCutoff: Bool = false) -> PhotoGroup? {
+        groups(kind).first { isOffered($0, ignoringCutoff: ignoringCutoff) && $0.id != currentID }
     }
 
-    func reviewMonths(_ kind: GroupKind) -> [(start: Date, count: Int)] {
+    /// Nothing is For Review, but there are groups from before the cutoff to go on to.
+    func onlyBeforeCutoffLeft(_ kind: GroupKind) -> Bool {
+        nextGroup(after: nil, kind: kind) == nil && nextGroup(after: nil, kind: kind, ignoringCutoff: true) != nil
+    }
+
+    func reviewCount(_ kind: GroupKind, ignoringCutoff: Bool = false) -> Int {
+        let beforeCutoff = kind == .duplicates ? beforeCutoffDuplicateCount : beforeCutoffGroupCount
+        let forReview = kind == .duplicates ? duplicateReviewCount : reviewGroupCount
+        return forReview + (ignoringCutoff ? beforeCutoff : 0)
+    }
+
+    func reviewMonths(_ kind: GroupKind, ignoringCutoff: Bool = false) -> [(start: Date, count: Int)] {
         let calendar = Calendar.current
         var counts: [Date: Int] = [:]
-        for g in groups(kind) where needsReview(g) {
+        for g in groups(kind) where isOffered(g, ignoringCutoff: ignoringCutoff) {
             let month = calendar.dateInterval(of: .month, for: g.date)?.start ?? g.date
             counts[month, default: 0] += 1
         }
         return counts.sorted { $0.key > $1.key }.map { (start: $0.key, count: $0.value) }
     }
 
-    func reviewCount(inMonthOf date: Date, kind: GroupKind) -> Int {
+    func reviewCount(inMonthOf date: Date, kind: GroupKind, ignoringCutoff: Bool = false) -> Int {
         groups(kind).filter {
-            needsReview($0) && Calendar.current.isDate($0.date, equalTo: date, toGranularity: .month)
+            isOffered($0, ignoringCutoff: ignoringCutoff)
+                && Calendar.current.isDate($0.date, equalTo: date, toGranularity: .month)
         }.count
     }
 
-    func firstReviewGroup(inMonthOf date: Date, kind: GroupKind) -> PhotoGroup? {
+    func firstReviewGroup(inMonthOf date: Date, kind: GroupKind, ignoringCutoff: Bool = false) -> PhotoGroup? {
         groups(kind).first {
-            needsReview($0) && Calendar.current.isDate($0.date, equalTo: date, toGranularity: .month)
+            isOffered($0, ignoringCutoff: ignoringCutoff)
+                && Calendar.current.isDate($0.date, equalTo: date, toGranularity: .month)
         }
     }
 
@@ -725,8 +746,12 @@ final class AppModel {
     }
 
     /// Reviews every duplicate set still to review, keeping each one's default keepers.
+    /// The For Review sets; if they have nothing left to remove, the sets from before the
+    /// cutoff, all in one go. The same choice as `removableNow`, so it does what the button says.
     func removeAllDuplicates() {
-        let sets = duplicateGroups.filter { needsReview($0) }
+        let sets = duplicatesToRemove > 0
+            ? duplicateGroups.filter { needsReview($0) }
+            : duplicateGroups.filter { $0.status == .toReview && !needsReview($0) }
         guard !sets.isEmpty else { return }
         let keepers = sets.map { defaultKeepers($0) }
         updateState { s in
@@ -969,13 +994,12 @@ final class AppModel {
         duplicateReviewCount = duplicateReview.count
         keptDuplicateCount = duplicateGroups.filter { $0.status == .kept }.count
         beforeCutoffDuplicateCount = duplicateGroups.filter { $0.status == .toReview && !needsReview($0) }.count
-        var removable = Set<String>()
-        for g in duplicateReview {
-            let keep = defaultKeepers(g)
-            for id in g.memberIDs where !keep.contains(id) && !toDelete.contains(id) { removable.insert(id) }
-        }
+        let removable = newlyRemoved(by: duplicateReview)
         duplicatesToRemove = removable.count
         duplicatesToRemoveBytes = removable.reduce(Int64(0)) { $0 + size($1) }
+        olderDuplicatesToRemove = newlyRemoved(
+            by: duplicateGroups.filter { $0.status == .toReview && !needsReview($0) }
+        ).count
 
         var count = 0
         var bytes: Int64 = 0
@@ -1001,6 +1025,19 @@ final class AppModel {
         cartSizesPending = toDelete.contains { sizes[$0] == nil && index.info[$0] != nil }
         updateBadge()
     }
+
+    /// Copies the default keepers of these sets would newly put on the delete list.
+    private func newlyRemoved(by sets: [PhotoGroup]) -> Set<String> {
+        var result = Set<String>()
+        for g in sets {
+            let keep = defaultKeepers(g)
+            for id in g.memberIDs where !keep.contains(id) && !toDelete.contains(id) { result.insert(id) }
+        }
+        return result
+    }
+
+    /// What the Remove Duplicates button does now: the For Review sets, or if none, the older ones.
+    var removableNow: Int { duplicatesToRemove > 0 ? duplicatesToRemove : olderDuplicatesToRemove }
 
     // MARK: - App icon count
 

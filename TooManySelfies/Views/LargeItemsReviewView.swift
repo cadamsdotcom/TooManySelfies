@@ -75,8 +75,14 @@ struct LargeItemsReviewView: View {
         }
         .onAppear {
             guard !loaded else { return }
-            // Opened from a list row: just that item, then back. Review Many: the whole queue.
-            queue = startID.map { [$0] } ?? model.largeQueue()
+            // Opened from a list row: just that item, then back. Review Many: the whole queue,
+            // or with nothing over the size cutoff, everything under it, as though there were none.
+            if let startID {
+                queue = [startID]
+            } else {
+                let large = model.largeQueue()
+                queue = large.isEmpty ? model.belowCutoffLargeItems() : large
+            }
             loaded = true
         }
     }
@@ -145,7 +151,8 @@ struct LargeItemsReviewView: View {
 }
 
 /// Every item, largest first, before stepping through the big ones one at a time.
-/// Those under the size cutoff follow below a marker; Review Many leaves them out.
+/// Those under the size cutoff follow below a marker; Review Many leaves them out, unless
+/// they're all that's left.
 struct LargeItemsListView: View {
     @Environment(AppModel.self) private var model
     @State private var items: [String] = []
@@ -190,7 +197,8 @@ struct LargeItemsListView: View {
                 Text("Review Many").frame(maxWidth: .infinity)
             }
             .buttonStyle(.action)
-            .disabled(items.isEmpty)
+            // With nothing over the size cutoff, it runs on the smaller items.
+            .disabled(items.isEmpty && smaller.isEmpty)
             .padding()
             .background(.bar)
         }
