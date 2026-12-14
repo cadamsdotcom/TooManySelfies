@@ -24,7 +24,7 @@ struct OnboardingIntroView: View {
                     .foregroundStyle(.secondary)
                 OnboardingPoint(
                     "square.on.square",
-                    "Similar photos since \((model.state.similarCutoff ?? Date()).formatted(date: .abbreviated, time: .omitted))"
+                    "Similar photos and duplicates since \((model.state.similarCutoff ?? Date()).formatted(date: .abbreviated, time: .omitted))"
                 )
                 OnboardingPoint("externaldrive", "Items of \(Format.bytes(model.state.largeMinBytes)) or more")
             }
@@ -237,17 +237,17 @@ struct CutoffSettings: View {
                     displayedComponents: .date
                 )
                 // Borderless, so a tap on it isn't taken as a tap on the whole row.
-                Button("Reset to 30 Days Ago", systemImage: "arrow.counterclockwise") {
-                    model.setSimilarCutoff(AppModel.defaultSimilarCutoff())
+                Button("Reset to Today", systemImage: "arrow.counterclockwise") {
+                    model.setSimilarCutoff(Date())
                 }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
-                    .disabled(model.state.similarCutoff == AppModel.defaultSimilarCutoff())
+                    .disabled(model.state.similarCutoff == Calendar.current.startOfDay(for: Date()))
             }
         } header: {
-            Text("Similar Photos")
+            Text("Similar Photos & Duplicates")
         } footer: {
-            Text("Defaults to 30 days ago. Groups of similar photos taken before this date are listed under “Before cutoff” instead of “For Review”.")
+            Text("Defaults to 7 days ago. Similar photos and duplicates taken before this date are listed under “Before cutoff” instead of “For Review”.")
         }
 
         Section {

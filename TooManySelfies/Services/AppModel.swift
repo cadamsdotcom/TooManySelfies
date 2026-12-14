@@ -36,6 +36,8 @@ final class AppModel {
     private(set) var reclaimableBytes: Int64 = 0
     private(set) var duplicateReviewCount = 0
     private(set) var keptDuplicateCount = 0
+    /// Duplicate sets not reviewed yet from before the cutoff: listed, but not offered for review.
+    private(set) var beforeCutoffDuplicateCount = 0
     /// Copies that Remove Duplicates would newly mark for deletion.
     private(set) var duplicatesToRemove = 0
     private(set) var duplicatesToRemoveBytes: Int64 = 0
@@ -91,18 +93,18 @@ final class AppModel {
         setDefaultCutoffIfNeeded()
     }
 
-    /// The first launch's default: review similar photos from the last 30 days.
+    /// The first launch's default: review similar photos and duplicates from the last 7 days.
     /// A fixed date, so it doesn't creep forward and hide groups left for later.
     private func setDefaultCutoffIfNeeded() {
         guard state.similarCutoff == nil else { return }
         updateState { $0.similarCutoff = Self.defaultSimilarCutoff() }
     }
 
-    /// 30 days before today, at the start of the day.
+    /// 7 days before today, at the start of the day.
     static func defaultSimilarCutoff() -> Date {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())
-        return calendar.date(byAdding: .day, value: -30, to: today) ?? today
+        return calendar.date(byAdding: .day, value: -7, to: today) ?? today
     }
 
     var isAuthorized: Bool { authStatus == .authorized || authStatus == .limited }
@@ -244,7 +246,7 @@ final class AppModel {
         startScan()
     }
 
-    /// Similar groups older than this day stop being offered for review.
+    /// Similar groups and duplicate sets older than this day stop being offered for review.
     func setSimilarCutoff(_ date: Date) {
         updateState { $0.similarCutoff = Calendar.current.startOfDay(for: date) }
         refreshSummaries()
@@ -630,11 +632,9 @@ final class AppModel {
         Grouper.breakdown(records[id], maxSharpness: maxSharpness)
     }
 
-    /// Not reviewed yet, and recent enough to be offered for review. The cutoff is for
-    /// similar groups only: duplicates of any age are offered.
+    /// Not reviewed yet, and recent enough to be offered for review.
     func needsReview(_ group: PhotoGroup) -> Bool {
-        guard group.status == .toReview else { return false }
-        return group.kind == .duplicates || group.date >= (state.similarCutoff ?? .distantPast)
+        group.status == .toReview && group.date >= (state.similarCutoff ?? .distantPast)
     }
 
     /// Next group to review, newest first. Kept groups and ones before the cutoff aren't offered.
@@ -968,6 +968,7 @@ final class AppModel {
         let duplicateReview = duplicateGroups.filter { needsReview($0) }
         duplicateReviewCount = duplicateReview.count
         keptDuplicateCount = duplicateGroups.filter { $0.status == .kept }.count
+        beforeCutoffDuplicateCount = duplicateGroups.filter { $0.status == .toReview && !needsReview($0) }.count
         var removable = Set<String>()
         for g in duplicateReview {
             let keep = defaultKeepers(g)

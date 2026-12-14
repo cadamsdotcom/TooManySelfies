@@ -107,11 +107,12 @@ struct AppState: Codable {
     /// Max seconds between two shots for them to be grouped.
     var timeWindow: Double = 10
     var lastFullScan: Date?
-    /// Similar groups older than this aren't offered for review. Set on first launch.
+    /// Similar groups and duplicate sets older than this aren't offered for review.
+    /// Set on first launch.
     var similarCutoff: Date?
     /// Items smaller than this aren't offered for review as large items.
-    /// Decimal megabytes, the way sizes are shown, so the setting reads "200 MB".
-    var largeMinBytes: Int64 = 200_000_000
+    /// Decimal units, the way sizes are shown, so the setting reads "1 GB".
+    var largeMinBytes: Int64 = 1_000_000_000
     /// Onboarding: the introduction has been read and the settings accepted.
     var introDone: Bool = false
     /// Onboarding: the library has been read and measured once.

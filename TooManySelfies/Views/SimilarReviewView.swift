@@ -599,7 +599,6 @@ struct SimilarListView: View {
     var body: some View {
         let all = model.groups(kind)
         let review = all.filter { model.needsReview($0) }
-        // Duplicates have no cutoff, so for them this is always empty.
         let older = all.filter { $0.status == .toReview && !model.needsReview($0) }
         let kept = all.filter { $0.status == .kept }
         // One run of months, newest first. The cutoff can fall inside a month, which then
