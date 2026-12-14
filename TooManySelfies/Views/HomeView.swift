@@ -92,7 +92,8 @@ struct HomeView: View {
 
     /// There's a scan or download to report on, or photos that are only in iCloud.
     private var showsStatus: Bool {
-        model.scanStatusText != nil || model.download != nil || (waitingOnICloud && !model.isScanning)
+        model.scanStatusText != nil || model.download != nil || model.copyCheck != nil
+            || (waitingOnICloud && !model.isScanning)
     }
 
     /// What the app is doing with the library. A box of its own: the scan feeds both
@@ -101,7 +102,7 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 12) {
             if let status = model.scanStatusText {
                 VStack(alignment: .leading, spacing: 6) {
-                    if model.isScanning, [.analyzing, .measuring, .findingCopies].contains(model.scan.phase) {
+                    if model.isScanning, model.scan.phase == .analyzing || model.scan.phase == .measuring {
                         ProgressView(value: model.scan.fraction).tint(Theme.brand)
                     }
                     Text(status)
@@ -109,6 +110,15 @@ struct HomeView: View {
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
                         .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if let check = model.copyCheck {
+                VStack(alignment: .leading, spacing: 6) {
+                    ProgressView(value: check.fraction).tint(Theme.brand)
+                    Text("Looking for duplicates… \(Format.number(check.done)) of \(Format.number(check.total))")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
                 }
             }
             iCloudRow

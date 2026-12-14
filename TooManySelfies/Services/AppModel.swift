@@ -53,6 +53,8 @@ final class AppModel {
     private(set) var iCloudOnlyCount = 0
     /// Possible copies that can't be checked until an original is downloaded.
     private(set) var copiesInICloud = 0
+    /// Possible copies being checked: runs beside the analysis, with progress of its own.
+    private(set) var copyCheck: DownloadStatus?
     private(set) var download: DownloadStatus?
     /// How many photos the last finished download couldn't fetch. They stay "only in iCloud".
     private(set) var downloadFailedCount = 0
@@ -317,23 +319,38 @@ final class AppModel {
             refreshSummaries()
         }
 
-        // 3. Find copies: from capture times and sizes, so it needs none of the analysis.
-        await findCopies()
+        // 3. Copies and similar photos side by side: copies come from capture times and
+        // sizes, so neither waits for the other.
+        async let copiesFound: Void = findCopies()
+        let analyzedAny = await analyzeBursts(background: background)
+        if !Task.isCancelled {
+            // Analysis is done even if copies are still being checked; they show their own progress.
+            let totalPhotos = index.bursts.reduce(0) { $0 + $1.count }
+            scan = ScanStatus(phase: .complete, done: totalPhotos, total: totalPhotos)
+            updateLibraryLoaded()
+        }
+        await copiesFound
         if Task.isCancelled { return }
+        guard analyzedAny else { return }
+        updateState { $0.lastFullScan = Date() }
+        scanJustCompleted = true
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            self?.scanJustCompleted = false
+        }
+    }
 
-        // 4. Analyze bursts, newest first.
+    /// Analyzes the bursts not analyzed yet, newest first, regrouping as it goes.
+    /// True if there were any.
+    private func analyzeBursts(background: Bool) async -> Bool {
         let totalPhotos = index.bursts.reduce(0) { $0 + $1.count }
         let snapshot = grouper()
         let pending: [[String]] = await Task.detached(priority: .userInitiated) {
             Array(snapshot.index.bursts.filter { !snapshot.isAnalyzed($0) }.reversed())
         }.value
-        if Task.isCancelled { return }
+        if Task.isCancelled { return false }
         let pendingPhotos = pending.reduce(0) { $0 + $1.count }
-        guard pendingPhotos > 0 else {
-            scan = ScanStatus(phase: .complete, done: totalPhotos, total: totalPhotos)
-            updateLibraryLoaded()
-            return
-        }
+        guard pendingPhotos > 0 else { return false }
         scan = ScanStatus(phase: .analyzing, done: totalPhotos - pendingPhotos, total: totalPhotos)
         updateLibraryLoaded()
         let start = Date()
@@ -356,7 +373,7 @@ final class AppModel {
                 maxConcurrent: background ? 2 : PhotoAnalyzer.maxConcurrent,
                 cpuOnly: background
             )
-            if Task.isCancelled { return }
+            if Task.isCancelled { return false }
 
             var outcomes: [[AnalysisOutcome]] = []
             var offset = 0
@@ -374,21 +391,14 @@ final class AppModel {
             }
             if Date().timeIntervalSince(lastRegroup) > 2 {
                 await regroupInBackground()
-                if Task.isCancelled { return }
+                if Task.isCancelled { return false }
                 lastRegroup = Date()
             }
         }
 
         await regroupInBackground()
-        if Task.isCancelled { return }
-        updateState { $0.lastFullScan = Date() }
-        scan = ScanStatus(phase: .complete, done: totalPhotos, total: totalPhotos)
-        updateLibraryLoaded()
-        scanJustCompleted = true
-        Task { [weak self] in
-            try? await Task.sleep(for: .seconds(4))
-            self?.scanJustCompleted = false
-        }
+        if Task.isCancelled { return false }
+        return true
     }
 
     /// How many earlier photos in a burst each photo is compared with.
@@ -503,7 +513,8 @@ final class AppModel {
         }
         let unchecked = wanted.filter { copies[$0.key] == nil }
         if !unchecked.isEmpty {
-            scan = ScanStatus(phase: .findingCopies, done: 0, total: unchecked.count)
+            copyCheck = DownloadStatus(done: 0, total: unchecked.count)
+            defer { copyCheck = nil }
             for (key, pair) in unchecked {
                 if let a = index.assets[pair.0.id], let b = index.assets[pair.1.id],
                    let verdict = await DuplicateFinder.check(a, b, allowNetwork: false) {
@@ -512,7 +523,7 @@ final class AppModel {
                     markDirty(.copies)
                 }
                 if Task.isCancelled { return }
-                scan.done += 1
+                copyCheck?.done += 1
             }
         }
         duplicateGroups = duplicateSets()
@@ -1100,8 +1111,6 @@ final class AppModel {
             return nil
         case .indexing:
             return "Reading your library…"
-        case .findingCopies:
-            return "Looking for duplicates… \(Format.number(scan.done)) of \(Format.number(scan.total))"
         case .measuring:
             return "Measuring file sizes… \(Format.number(scan.done)) of \(Format.number(scan.total))"
         case .analyzing:

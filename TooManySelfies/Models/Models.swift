@@ -125,7 +125,7 @@ struct AppState: Codable {
 }
 
 struct ScanStatus: Equatable {
-    enum Phase: Equatable { case idle, indexing, measuring, findingCopies, analyzing, complete }
+    enum Phase: Equatable { case idle, indexing, measuring, analyzing, complete }
     var phase: Phase = .idle
     var done = 0
     var total = 0
