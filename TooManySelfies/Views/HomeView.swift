@@ -12,9 +12,9 @@ struct HomeView: View {
                 // First: it's what the app is doing right now.
                 if showsStatus { statusCard }
                 similarCard
+                largeCard
                 // Only when there's something to remove, or kept sets to go back to.
                 if model.duplicatesToRemove > 0 || model.keptDuplicateCount > 0 { duplicatesCard }
-                largeCard
                 if model.cartCount > 0 { cartCard }
                 if model.authStatus == .limited {
                     Text("TooManySelfies only has access to some of your photos. Allow full access in Settings › Privacy & Security › Photos to scan everything.")
@@ -71,7 +71,7 @@ struct HomeView: View {
     private var duplicatesCard: some View {
         Card(
             title: "Duplicates",
-            icon: .symbol("plus.square.on.square"),
+            icon: .image("DuplicatesIcon"),
             stat: model.duplicatesToRemove > 0 ? .value(Format.bytes(model.duplicatesToRemoveBytes)) : .none,
             subtitle: duplicatesSubtitle
         ) {
