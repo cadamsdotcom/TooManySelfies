@@ -18,7 +18,7 @@ struct HomeView: View {
                 if model.cartCount > 0 { cartCard }
                 // Below all the cards: what deleting means, while there's something to delete.
                 if model.cartCount > 0 {
-                    Text("Items go to Recently Deleted and can be recovered for 30 days.")
+                    Text("Items go to Recently Deleted & can be recovered for 30 days.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
