@@ -196,7 +196,7 @@ struct HomeView: View {
                 other: model.beforeCutoffGroupCount, "from before cutoff"
             )
         }
-        return "\(Format.plural(model.reviewGroupCount, "group")) for review"
+        return Format.plural(model.reviewGroupCount, "group")
     }
 
     private var largeCard: some View {
@@ -219,7 +219,7 @@ struct HomeView: View {
                 other: model.smallerItemCount, "smaller than \(Format.bytes(model.state.largeMinBytes))"
             )
         }
-        return "\(Format.plural(model.largeCount, "item")) over \(Format.bytes(model.state.largeMinBytes)) for review"
+        return "\(Format.plural(model.largeCount, "item")) over \(Format.bytes(model.state.largeMinBytes))"
     }
 
     /// "Nothing for review · 3 kept · 12 from before cutoff": what the list still holds,
