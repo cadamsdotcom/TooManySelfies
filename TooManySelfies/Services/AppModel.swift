@@ -337,8 +337,8 @@ final class AppModel {
             updateBadge()
         }
 
-        // 2. Measure file sizes (fast-ish, cached).
-        let missing = index.infos.filter { sizes[$0.id] == nil }.map(\.id)
+        // 2. Measure file sizes (fast-ish, cached). Newest first.
+        let missing = index.infos.reversed().filter { sizes[$0.id] == nil }.map(\.id)
         if !missing.isEmpty {
             scan = ScanStatus(phase: .measuring, done: 0, total: missing.count)
             updateLibraryLoaded()
@@ -552,7 +552,9 @@ final class AppModel {
         // Only pairs from the cutoff on are checked. Results from before it are kept, for when
         // the cutoff moves back.
         let from = cutoff
+        // Newest first.
         let unchecked = wanted.filter { copies[$0.key] == nil && $0.value.0.date >= from }
+            .sorted { $0.value.0.date > $1.value.0.date }
         if !unchecked.isEmpty {
             copyCheck = DownloadStatus(done: 0, total: unchecked.count)
             defer { copyCheck = nil }
@@ -900,11 +902,14 @@ final class AppModel {
     /// visual distances to their neighbors can be computed.
     func startICloudDownload() {
         guard downloadTask == nil, isAuthorized else { return }
-        let bursts = index.bursts.filter { burst in
+        // Newest first.
+        let bursts = index.bursts.reversed().filter { burst in
             isAfterCutoff(burst) && burst.contains { records[$0]?.needsICloud == true }
         }
         let pendingIDs = Set(bursts.flatMap { $0 }.filter { records[$0]?.needsICloud == true })
-        let pendingCopies = currentCopies(.needsICloud).filter { (index.info[$0.a]?.date ?? .distantPast) >= cutoff }
+        let pendingCopies = currentCopies(.needsICloud)
+            .filter { (index.info[$0.a]?.date ?? .distantPast) >= cutoff }
+            .sorted { (index.info[$0.a]?.date ?? .distantPast) > (index.info[$1.a]?.date ?? .distantPast) }
         guard !pendingIDs.isEmpty || !pendingCopies.isEmpty else { return }
 
         download = DownloadStatus(done: 0, total: pendingIDs.count + pendingCopies.count, inFlight: 0, failed: 0)
