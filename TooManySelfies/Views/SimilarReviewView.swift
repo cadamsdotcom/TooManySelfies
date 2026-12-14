@@ -163,13 +163,15 @@ struct SimilarReviewView: View {
                 selection: $selection,
                 keepers: keepers,
                 favorites: favorites,
-                place: place
+                place: place,
+                timeZone: { CaptureTime.shared.zone(for: model.asset($0)) }
             )
             .padding(.top, 8)
             .task(id: group.id) {
                 place = nil
                 let assets = members.compactMap { model.asset($0) }
                 place = await PlaceNames.shared.name(for: assets)
+                await CaptureTime.shared.load(assets)
             }
 
             ThumbStrip(
@@ -784,6 +786,15 @@ struct SimilarListView: View {
             .filter { !keep.contains($0) }
             .reduce(Int64(0)) { $0 + model.size($1) }
         return NavigationLink(value: Route.review(kind, start: group.id)) {
+            rowContent(group, shown: shown, extra: extra, bytes: bytes)
+        }
+        .task(id: group.id) {
+            if let first = model.asset(group.memberIDs[0]) { await CaptureTime.shared.load([first]) }
+        }
+    }
+
+    private func rowContent(_ group: PhotoGroup, shown: [String], extra: Int, bytes: Int64) -> some View {
+        Group {
             HStack(spacing: 12) {
                 HStack(spacing: 2) {
                     ForEach(shown, id: \.self) { id in
@@ -803,7 +814,9 @@ struct SimilarListView: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(group.date.formatted(date: .abbreviated, time: .shortened))
+                    Text(group.date.formatted(
+                        date: .abbreviated, time: .shortened, in: CaptureTime.shared.zone(for: model.asset(group.memberIDs[0]))
+                    ))
                         .font(.subheadline)
                     Text(group.status == .kept
                          ? Format.plural(group.memberIDs.count, "photo")
@@ -1087,6 +1100,8 @@ struct GroupTimeline: View {
     let keepers: Set<String>
     var favorites: Set<String> = []
     var place: String?
+    /// The zone to show a photo's time in: where it was taken.
+    var timeZone: (String) -> TimeZone = { _ in .current }
 
     private let inset: CGFloat = 8
 
@@ -1097,6 +1112,7 @@ struct GroupTimeline: View {
         let selectedIndex = selection.flatMap { ids.firstIndex(of: $0) } ?? 0
         let selectedDate = dates.indices.contains(selectedIndex) ? dates[selectedIndex] : start
         let selectedIsFavorite = ids.indices.contains(selectedIndex) && favorites.contains(ids[selectedIndex])
+        let zone = ids.indices.contains(selectedIndex) ? timeZone(ids[selectedIndex]) : .current
 
         // Least to most specific, top to bottom: place, date, time, timeline.
         VStack(spacing: 2) {
@@ -1108,13 +1124,13 @@ struct GroupTimeline: View {
                 .opacity(place == nil ? 0 : 1)
                 .animation(.easeOut(duration: 0.2), value: place)
 
-            Text(selectedDate.formatted(.dateTime.weekday(.wide).day().month(.wide).year()))
+            Text(selectedDate.formatted(.dateTime.weekday(.wide).day().month(.wide).year(), in: zone))
                 .font(.caption.weight(.semibold))
 
             HStack {
                 Text(TimeOffset.long(start.timeIntervalSince(selectedDate)))
                 Spacer()
-                Text(selectedDate.formatted(.dateTime.hour().minute().second().secondFraction(.fractional(2))))
+                Text(selectedDate.formatted(.dateTime.hour().minute().second().secondFraction(.fractional(2)), in: zone))
                     .foregroundStyle(.primary)
                 Spacer()
                 Text(TimeOffset.long(end.timeIntervalSince(selectedDate)))

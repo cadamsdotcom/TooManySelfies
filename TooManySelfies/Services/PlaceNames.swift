@@ -1,7 +1,8 @@
 import CoreLocation
 import Photos
 
-/// "Lisbon, Portugal" for a photo's location, via Apple's reverse geocoder.
+/// "Lisbon, Portugal" for a photo's location, via Apple's reverse geocoder. The same answer
+/// gives the location's time zone, kept for `CaptureTime`.
 ///
 /// The Photos app's own place names aren't available to apps, so we look up the
 /// coordinates instead. Apple rate-limits geocoding, so lookups are made one at a
@@ -11,6 +12,7 @@ final class PlaceNames {
     static let shared = PlaceNames()
 
     private var cache: [String: String] = [:]
+    private var timeZones: [String: TimeZone] = [:]
     private var noResult: Set<String> = []
     private let geocoder = CLGeocoder()
 
@@ -20,8 +22,17 @@ final class PlaceNames {
         return await name(for: location)
     }
 
+    /// The time zone of a location already looked up; nil if it hasn't been.
+    func cachedTimeZone(for location: CLLocation) -> TimeZone? {
+        timeZones[Self.key(location)]
+    }
+
+    private static func key(_ location: CLLocation) -> String {
+        String(format: "%.2f,%.2f", location.coordinate.latitude, location.coordinate.longitude)
+    }
+
     func name(for location: CLLocation) async -> String? {
-        let key = String(format: "%.2f,%.2f", location.coordinate.latitude, location.coordinate.longitude)
+        let key = Self.key(location)
         if let cached = cache[key] { return cached }
         if noResult.contains(key) { return nil }
 
@@ -33,6 +44,7 @@ final class PlaceNames {
                 noResult.insert(key)
                 return nil
             }
+            if let zone = placemark.timeZone { timeZones[key] = zone }
             let city = placemark.locality ?? placemark.subAdministrativeArea ?? placemark.administrativeArea
             let name = [city, placemark.country].compactMap { $0 }.joined(separator: ", ")
             guard !name.isEmpty else {

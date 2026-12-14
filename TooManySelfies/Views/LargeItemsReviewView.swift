@@ -91,8 +91,9 @@ struct LargeItemsReviewView: View {
     private func details(id: String, asset: PHAsset) -> some View {
         var parts: [String] = []
         if let date = asset.creationDate {
-            parts.append(date.formatted(.dateTime.weekday(.wide).day().month(.wide).year()))
-            parts.append(date.formatted(date: .omitted, time: .shortened))
+            let zone = CaptureTime.shared.zone(for: asset)
+            parts.append(date.formatted(.dateTime.weekday(.wide).day().month(.wide).year(), in: zone))
+            parts.append(date.formatted(date: .omitted, time: .shortened, in: zone))
         }
         let kind = asset.mediaType == .video
             ? "Video · \(Format.duration(asset.duration))"
@@ -130,6 +131,7 @@ struct LargeItemsReviewView: View {
         .task(id: id) {
             place = nil
             place = await PlaceNames.shared.name(for: [asset])
+            await CaptureTime.shared.load([asset])
         }
     }
 
@@ -227,7 +229,7 @@ struct LargeItemsListView: View {
         var parts: [String] = []
         if let info {
             if info.date != .distantPast {
-                parts.append(info.date.formatted(date: .abbreviated, time: .omitted))
+                parts.append(info.date.formatted(date: .abbreviated, time: .omitted, in: CaptureTime.shared.zone(for: model.asset(id))))
             }
             parts.append(info.isVideo ? "Video · \(Format.duration(info.duration))" : "\(info.pixelWidth)×\(info.pixelHeight)")
         }
@@ -259,6 +261,9 @@ struct LargeItemsListView: View {
                     }
                 }
             }
+        }
+        .task(id: id) {
+            if let asset = model.asset(id) { await CaptureTime.shared.load([asset]) }
         }
     }
 }

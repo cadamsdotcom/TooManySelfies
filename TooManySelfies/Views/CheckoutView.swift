@@ -272,10 +272,11 @@ private struct CheckoutGroupRow: View {
         let members = model.members(of: key)
         let deleting = members.filter { model.isInCart($0) }
         let firstDate = members.first.flatMap { model.info($0)?.date }
+        let first = members.first.flatMap { model.asset($0) }
 
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(firstDate?.formatted(date: .abbreviated, time: .shortened) ?? "")
+                Text(firstDate?.formatted(date: .abbreviated, time: .shortened, in: CaptureTime.shared.zone(for: first)) ?? "")
                 Spacer()
                 Text("Keeping \(members.count - deleting.count) of \(members.count)")
                     .foregroundStyle(.secondary)
@@ -324,6 +325,9 @@ private struct CheckoutGroupRow: View {
             }
         }
         .padding(.vertical, 4)
+        .task(id: first?.localIdentifier) {
+            if let first { await CaptureTime.shared.load([first]) }
+        }
     }
 
     /// Thumbnails shown before "+N"; they shrink to fit a narrow phone.
@@ -364,12 +368,15 @@ private struct LargeItemRow: View {
                     .font(.headline)
                     .monospacedDigit()
                 if let info {
-                    Text(info.date.formatted(date: .abbreviated, time: .shortened)
+                    Text(info.date.formatted(date: .abbreviated, time: .shortened, in: CaptureTime.shared.zone(for: model.asset(assetID)))
                          + (info.isVideo ? " · \(Format.duration(info.duration))" : ""))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
+        }
+        .task(id: assetID) {
+            if let asset = model.asset(assetID) { await CaptureTime.shared.load([asset]) }
         }
     }
 }
