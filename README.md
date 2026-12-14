@@ -3,10 +3,11 @@
 A personal iPhone app for cleaning up the photo library:
 
 - **Similar Photos**: groups near-duplicate shots (bursts, selfies from slightly different angles, someone blinking) and suggests the best one. It uses Apple's Vision framework, entirely on the device.
-- **Duplicates**: finds copies of a photo, such as those made with Photos' **Duplicate**: same capture date (within a second), nearly the same pixels. **Remove Duplicates** keeps one copy of each (a favorite if there is one, otherwise the newest) and puts the rest on the delete list.
+- **Duplicates**: finds copies of a photo, such as those made with Photos' **Duplicate**: same capture date (within a second), and identical pixel for pixel at full resolution. A tiny grayscale copy of each photo finds the candidates; only those are compared in full. **Remove Duplicates** keeps one copy of each (a favorite if there is one, otherwise the newest) and puts the rest on the delete list.
   - iOS's own Utilities › Duplicates album and its Merge aren't available to apps, so the results can differ from Apple's. Copies with a different date (saved again from Messages, say) aren't found.
   - Unlike Merge, removing doesn't carry album memberships, captions or other details over to the copy that's kept.
-  - Photos that are only in iCloud aren't checked until they're downloaded.
+  - Re-saved or resized copies (HEIC saved as JPEG, a smaller export) aren't identical, so they aren't found.
+  - Photos whose full-size version is only in iCloud aren't checked.
 - **Large Items**: steps through your biggest photos and videos, largest first.
 
 On first launch it explains itself, shows the two settings that decide what you're asked to review, and reads your library before Home appears:

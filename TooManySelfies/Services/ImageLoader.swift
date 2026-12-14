@@ -1,4 +1,5 @@
 import AVFoundation
+import ImageIO
 import Photos
 import UIKit
 
@@ -151,6 +152,68 @@ enum ImageLoader {
             }
         } onCancel: {
             gate.finish((nil, false))
+        }
+    }
+
+    // MARK: - Full resolution
+
+    /// The two photos are the same pixel for pixel, as they are now (with any edits), at
+    /// full resolution. Only what's on the device is compared: a photo whose full-size
+    /// version is only in iCloud is never called identical.
+    ///
+    /// Identical files are settled without decoding. Otherwise both are decoded and their
+    /// pixels compared; different formats (HEIC and JPEG) don't decode the same, so those
+    /// aren't identical either.
+    static func identicalPixels(_ a: PHAsset, _ b: PHAsset) async -> Bool {
+        guard a.pixelWidth == b.pixelWidth, a.pixelHeight == b.pixelHeight,
+              let first = await fullSizeData(for: a), !Task.isCancelled,
+              let second = await fullSizeData(for: b), !Task.isCancelled,
+              first.orientation == second.orientation else { return false }
+        if first.data == second.data { return true }
+        return await Task.detached(priority: .utility) {
+            samePixels(first.data, second.data)
+        }.value
+    }
+
+    /// Decodes both and compares the decoded bytes. Same size and layout, or not the same.
+    private static func samePixels(_ x: Data, _ y: Data) -> Bool {
+        autoreleasepool {
+            let decode = [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
+            guard let sourceX = CGImageSourceCreateWithData(x as CFData, nil),
+                  let sourceY = CGImageSourceCreateWithData(y as CFData, nil),
+                  let imageX = CGImageSourceCreateImageAtIndex(sourceX, 0, decode),
+                  let imageY = CGImageSourceCreateImageAtIndex(sourceY, 0, decode),
+                  imageX.width == imageY.width, imageX.height == imageY.height,
+                  imageX.bitsPerComponent == imageY.bitsPerComponent,
+                  imageX.bitsPerPixel == imageY.bitsPerPixel,
+                  imageX.bytesPerRow == imageY.bytesPerRow,
+                  imageX.bitmapInfo == imageY.bitmapInfo,
+                  let pixelsX = imageX.dataProvider?.data,
+                  let pixelsY = imageY.dataProvider?.data
+            else { return false }
+            return CFEqual(pixelsX, pixelsY)
+        }
+    }
+
+    /// The photo's file as it is now (edits applied), if it's on the device.
+    private static func fullSizeData(for asset: PHAsset) async -> (data: Data, orientation: CGImagePropertyOrientation)? {
+        let options = PHImageRequestOptions()
+        options.isNetworkAccessAllowed = false
+        options.deliveryMode = .highQualityFormat
+        options.version = .current
+        let gate = ResumeOnce<(data: Data, orientation: CGImagePropertyOrientation)?>(fallback: nil)
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                gate.hold(continuation)
+                let requestID = manager.requestImageDataAndOrientation(for: asset, options: options) { data, _, orientation, _ in
+                    gate.finish(data.map { (data: $0, orientation: orientation) })
+                }
+                DispatchQueue.global().asyncAfter(deadline: .now() + 30) {
+                    if gate.finish(nil) { manager.cancelImageRequest(requestID) }
+                }
+            }
+        } onCancel: {
+            gate.finish(nil)
         }
     }
 

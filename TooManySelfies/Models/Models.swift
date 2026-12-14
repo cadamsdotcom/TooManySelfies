@@ -9,8 +9,9 @@ struct PhotoRecord: Codable {
     /// Visual distances (0 = identical ... ~1.4) to the previous photos in the burst:
     /// `neighbors[0]` is the photo just before, `neighbors[1]` the one before that, etc.
     var neighbors: [Float]
-    /// How different the photos look pixel for pixel (0 = identical ... 1), for the same
-    /// neighbors as `neighbors`; 99 when either couldn't be analyzed. Finds duplicates.
+    /// Duplicates, for the same neighbors as `neighbors`: 0 when the two photos are identical
+    /// pixel for pixel at full resolution; otherwise how different their tiny grayscale
+    /// copies are (up to 1), or 99 when either couldn't be analyzed.
     var pixelNeighbors: [Float]
     /// Mean Vision face-capture quality (0...1); nil when no faces were found.
     var faceQuality: Float?

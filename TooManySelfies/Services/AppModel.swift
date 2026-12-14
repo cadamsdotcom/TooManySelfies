@@ -57,9 +57,9 @@ final class AppModel {
 
     /// Scores this close count as a tie for Best (the explainer shows them as equal).
     nonisolated static let bestTieTolerance: Float = 0.01
-    /// Mean pixel difference (0...1) at or under which two photos are copies: about 2.5
-    /// of 255 grey levels.
-    nonisolated static let duplicateThreshold: Float = 0.01
+    /// Mean difference (0...1) of two photos' tiny grayscale copies at or under which they
+    /// might be copies, about 2.5 of 255 grey levels: candidates for the full-resolution check.
+    nonisolated static let duplicateSketchThreshold: Float = 0.01
     /// Copies keep their capture date. Look-alikes taken further apart than this aren't copies.
     nonisolated static let duplicateWindow: Double = 1
 
@@ -351,12 +351,14 @@ final class AppModel {
             )
             if Task.isCancelled { return }
 
+            var outcomes: [[AnalysisOutcome]] = []
             var offset = 0
             for burst in batch {
-                storeBurst(burst, Array(results[offset..<(offset + burst.count)]))
+                outcomes.append(Array(results[offset..<(offset + burst.count)]))
                 offset += burst.count
             }
-            markDirty(.records)
+            await store(batch, outcomes)
+            if Task.isCancelled { return }
 
             processed += batchCount
             scan.done += batchCount
@@ -386,7 +388,54 @@ final class AppModel {
     /// How many earlier photos in a burst each photo is compared with.
     static let neighborCount = 10
 
-    private func storeBurst(_ burst: [String], _ outcomes: [AnalysisOutcome]) {
+    /// Saves the analysis of some bursts, once their possible copies have been checked.
+    /// Cancelled part way, nothing is saved: the bursts are analyzed again next time.
+    private func store(_ bursts: [[String]], _ outcomes: [[AnalysisOutcome]]) async {
+        var new: [String: PhotoRecord] = [:]
+        for (burst, results) in zip(bursts, outcomes) {
+            new.merge(makeRecords(burst, results)) { $1 }
+        }
+        await confirmCopies(&new, in: bursts)
+        if Task.isCancelled { return }
+        records.merge(new) { $1 }
+        markDirty(.records)
+    }
+
+    /// Duplicates, second pass. The first pass, the tiny grayscale copies, is only good for
+    /// finding candidates: look-alikes taken in the same second can match there too. So each
+    /// candidate pair (sketches within `duplicateSketchThreshold`, taken within
+    /// `duplicateWindow`, the same size) is compared pixel for pixel at full resolution.
+    /// Afterwards a pixel difference is 0 only for a confirmed copy; a candidate that isn't
+    /// one gets 1.
+    private func confirmCopies(_ new: inout [String: PhotoRecord], in bursts: [[String]]) async {
+        var pairs: [(id: String, k: Int, a: PHAsset, b: PHAsset)] = []
+        for burst in bursts {
+            for (i, id) in burst.enumerated() {
+                guard let record = new[id] else { continue }
+                for (k, difference) in record.pixelNeighbors.enumerated()
+                where difference <= Self.duplicateSketchThreshold {
+                    let other = burst[i - 1 - k]
+                    if let a = index.assets[id], let b = index.assets[other],
+                       let dateA = index.info[id]?.date, let dateB = index.info[other]?.date,
+                       abs(dateA.timeIntervalSince(dateB)) <= Self.duplicateWindow,
+                       a.pixelWidth == b.pixelWidth, a.pixelHeight == b.pixelHeight {
+                        pairs.append((id, k, a, b))
+                    } else {
+                        new[id]?.pixelNeighbors[k] = 1
+                    }
+                }
+            }
+        }
+        // One pair at a time: two full-size images are a lot of memory.
+        for pair in pairs {
+            if Task.isCancelled { return }
+            let same = await ImageLoader.identicalPixels(pair.a, pair.b)
+            new[pair.id]?.pixelNeighbors[pair.k] = same ? 0 : 1
+        }
+    }
+
+    private func makeRecords(_ burst: [String], _ outcomes: [AnalysisOutcome]) -> [String: PhotoRecord] {
+        var result: [String: PhotoRecord] = [:]
         let prints = outcomes.map { $0.analysis?.featurePrint }
         let pixels = outcomes.map { $0.analysis?.pixels }
         for (i, id) in burst.enumerated() {
@@ -409,7 +458,7 @@ final class AppModel {
             }
             var needsICloud = false
             if case .needsICloud = outcome { needsICloud = true }
-            records[id] = PhotoRecord(
+            result[id] = PhotoRecord(
                 previousID: i == 0 ? nil : burst[i - 1],
                 neighbors: neighbors,
                 pixelNeighbors: pixelNeighbors,
@@ -424,6 +473,7 @@ final class AppModel {
                 revision: PhotoAnalyzer.featurePrintRevision
             )
         }
+        return result
     }
 
     /// Photos deleted since the last scan leave their neighbors' records pointing at them.
@@ -490,7 +540,8 @@ final class AppModel {
             kept: state.kept, reviewed: state.reviewed,
             kind: duplicates ? .duplicates : .similar,
             distances: duplicates ? \.pixelNeighbors : \.neighbors,
-            threshold: duplicates ? Self.duplicateThreshold : Self.threshold(forPercent: state.similarityPercent),
+            // For duplicates only 0 groups: a pair confirmed identical at full resolution.
+            threshold: duplicates ? 0 : Self.threshold(forPercent: state.similarityPercent),
             window: duplicates ? Self.duplicateWindow : state.timeWindow,
             groupsBurstShots: !duplicates,
             revision: PhotoAnalyzer.featurePrintRevision
@@ -810,18 +861,19 @@ final class AppModel {
             }
             if Task.isCancelled { return }
 
+            var outcomes: [[AnalysisOutcome]] = []
             var offset = 0
             for burst in batch {
                 let slice = Array(results[offset..<(offset + burst.count)])
                 // A photo that couldn't be fetched stays "only in iCloud", so it's still
                 // counted and Download can try it again. Nothing retries it automatically.
-                let settled = zip(burst, slice).map { id, outcome -> AnalysisOutcome in
+                outcomes.append(zip(burst, slice).map { id, outcome -> AnalysisOutcome in
                     pendingIDs.contains(id) && outcome.analysis == nil ? .needsICloud : outcome
-                }
-                storeBurst(burst, settled)
+                })
                 offset += burst.count
             }
-            markDirty(.records)
+            await store(batch, outcomes)
+            if Task.isCancelled { return }
             await regroupInBackground()
             if Task.isCancelled { return }
         }
