@@ -400,7 +400,7 @@ private struct Card<Content: View>: View {
             .padding(.vertical, 14)
             .frame(maxWidth: .infinity)
             // Brighter when there's something to review.
-            .background(Theme.coral.opacity(twoTone ? (hasItems ? 0.45 : 0.3) : 0))
+            .background(Theme.coral.opacity(twoTone ? (hasItems ? 0.6 : 0.2) : 0))
         }
         .background(Color(uiColor: .secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius))
