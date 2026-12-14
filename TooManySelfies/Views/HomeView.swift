@@ -249,7 +249,9 @@ struct HomeView: View {
             subtitle: "\(Format.plural(model.cartCount, "item")) ready for final review",
             destination: .checkout,
             enabled: model.libraryLoaded,
-            action: "Review & Delete"
+            action: "Review & Delete",
+            // Its red button is the colour here.
+            twoTone: false
         ) {
             ActionFace(kind: .destructive) {
                 Text("Review & Delete").frame(maxWidth: .infinity)
@@ -328,6 +330,8 @@ private struct Card<Content: View>: View {
     /// What the card does, when that isn't just its title: VoiceOver reads it as the
     /// button's name, and Voice Control answers to it as well as to the title.
     var action: String? = nil
+    /// The bottom half in coral. Off: the whole card on its own colour.
+    var twoTone = true
     @ViewBuilder var content: Content
 
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -387,7 +391,7 @@ private struct Card<Content: View>: View {
             .padding(.horizontal, 18)
             .padding(.vertical, 14)
             .frame(maxWidth: .infinity)
-            .background(Theme.coral.opacity(0.3))
+            .background(Theme.coral.opacity(twoTone ? 0.3 : 0))
         }
         .background(Color(uiColor: .secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius))
