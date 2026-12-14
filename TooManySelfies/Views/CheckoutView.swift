@@ -419,17 +419,16 @@ struct DoneView: View {
             }
             Spacer()
             // Done with what's here: offer to look further back.
-            if let cutoff = model.state.reviewCutoff,
-               let earlier = Calendar.current.date(byAdding: .day, value: -30, to: cutoff) {
+            if let cutoff = model.state.reviewCutoff {
                 VStack(spacing: 8) {
                     Text("Photos from before \(cutoff.formatted(date: .abbreviated, time: .omitted)) aren’t looked at.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     Button {
-                        model.setReviewCutoff(earlier)
+                        model.lookFurtherBack()
                         model.path = []
                     } label: {
-                        Text("Look Back 30 More Days").frame(maxWidth: .infinity)
+                        Text("Look Back \(AppModel.lookBackDays) More Days").frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.action(.quiet))
                 }

@@ -16,6 +16,7 @@ struct HomeView: View {
                 // Only when there are duplicates: to remove, or kept.
                 if model.duplicatesToRemove > 0 || model.keptDuplicateSets > 0 { duplicatesCard }
                 if model.cartCount > 0 { cartCard }
+                if model.everythingDone { allDoneCard }
                 // Below all the cards: what deleting means, while there's something to delete.
                 if model.cartCount > 0 {
                     // Set like the same line under checkout's Delete button.
@@ -248,6 +249,33 @@ struct HomeView: View {
         guard model.summariesReady, model.scan.phase != .measuring else { return .loading }
         guard model.largeCount > 0 else { return .none }
         return .value(Format.bytes(model.largeBytes, estimated: model.largeHasEstimates))
+    }
+
+    /// Everything reviewed and nothing to delete: say so, and offer to look further back.
+    private var allDoneCard: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "party.popper")
+                .font(.system(size: 40))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text("That’s everything!")
+                .font(.title3.weight(.semibold))
+            if let cutoff = model.state.reviewCutoff {
+                Text("We look for similar items from \(cutoff.formatted(date: .abbreviated, time: .omitted)) on.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                Button {
+                    model.lookFurtherBack()
+                } label: {
+                    Text("Look Back \(AppModel.lookBackDays) More Days").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.action)
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
     }
 
     /// Like the others, a link as a whole. Its "Review & Delete" is drawn as a button so the

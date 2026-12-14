@@ -264,6 +264,23 @@ final class AppModel {
     /// The first day looked at.
     var cutoff: Date { state.reviewCutoff ?? .distantPast }
 
+    /// How far "Look Back" moves the cutoff.
+    static let lookBackDays = 30
+
+    /// Moves the cutoff back `lookBackDays`, so the scan goes on to those days.
+    func lookFurtherBack() {
+        guard let current = state.reviewCutoff,
+              let earlier = Calendar.current.date(byAdding: .day, value: -Self.lookBackDays, to: current) else { return }
+        setReviewCutoff(earlier)
+    }
+
+    /// Nothing to review anywhere and nothing to delete, with the library read and no scan
+    /// running, so nothing more is about to turn up.
+    var everythingDone: Bool {
+        libraryLoaded && summariesReady && !isScanning
+            && reviewGroupCount == 0 && largeCount == 0 && duplicatesToRemove == 0 && cartCount == 0
+    }
+
     /// A burst reaching the cutoff: its photos are analyzed.
     private func isAfterCutoff(_ burst: [String]) -> Bool {
         (burst.last.flatMap { index.info[$0]?.date } ?? .distantPast) >= cutoff
