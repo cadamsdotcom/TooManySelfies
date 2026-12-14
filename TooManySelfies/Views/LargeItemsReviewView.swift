@@ -263,12 +263,21 @@ struct VideoPreview: View {
     /// In a pager: whether this is the page on screen. Playback pauses when it isn't.
     var isCurrent = true
     @State private var video = VideoScrubber()
+    /// The player layer has a frame to show. Until then it's black, so the still stays on top.
+    @State private var frameReady = false
 
     var body: some View {
         VStack(spacing: 8) {
             ZStack {
+                // Photos' still of the video, kept on the device even when the video is only in
+                // iCloud: shown until the player has a frame of its own, so it's never black.
+                if video.player == nil || !frameReady {
+                    ZoomablePhoto(asset: asset)
+                        .allowsHitTesting(false)
+                }
                 if let player = video.player {
-                    PlayerLayerView(player: player)
+                    PlayerLayerView(player: player) { frameReady = $0 }
+                        .opacity(frameReady ? 1 : 0)
                         .contentShape(Rectangle())
                         .onTapGesture { video.togglePlay() }
                         .accessibilityAddTraits(.isButton)
@@ -277,8 +286,6 @@ struct VideoPreview: View {
                         playIcon.allowsHitTesting(false)
                     }
                 } else {
-                    ZoomablePhoto(asset: asset)
-                        .allowsHitTesting(false)
                     Button {
                         Task { await video.load(asset, allowNetwork: true) }
                     } label: {
@@ -534,16 +541,24 @@ private struct VideoTimeline: View {
 /// An AVPlayer's picture with no system controls (the timeline does that job).
 private struct PlayerLayerView: UIViewRepresentable {
     let player: AVPlayer
+    /// Called when the layer gets (or loses) a frame to show: until then it's black.
+    var onReadyForDisplay: (Bool) -> Void = { _ in }
 
     final class PlayerView: UIView {
         override class var layerClass: AnyClass { AVPlayerLayer.self }
         var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+        var readyObservation: NSKeyValueObservation?
     }
 
     func makeUIView(context: Context) -> PlayerView {
         let view = PlayerView()
         view.playerLayer.videoGravity = .resizeAspect
         view.playerLayer.player = player
+        let report = onReadyForDisplay
+        view.readyObservation = view.playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) { layer, _ in
+            let ready = layer.isReadyForDisplay
+            DispatchQueue.main.async { report(ready) }
+        }
         return view
     }
 
