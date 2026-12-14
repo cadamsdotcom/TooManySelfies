@@ -249,18 +249,18 @@ struct HomeView: View {
             stat: model.cartSizeLoading ? .loading : .value(model.cartSizeText),
             // Not "up to": this is what's on the list, not an estimate of what could be.
             statLabel: "Frees",
-            subtitle: "\(Format.plural(model.cartCount, "item")) ready for final review",
+            subtitle: "Items go to Recently Deleted and can be recovered for 30 days.",
             destination: .checkout,
             enabled: model.libraryLoaded,
             action: "Review & Delete",
+            spokenSummary: "\(Format.plural(model.cartCount, "item")) ready for final review",
             // Its red button is the colour here.
             twoTone: false
         ) {
-            Text("Items go to Recently Deleted and can be recovered for 30 days.")
-                .font(.caption)
+            Text("\(Format.plural(model.cartCount, "item")) ready for final review")
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+                .monospacedDigit()
             DeleteStripe()
         }
     }
@@ -335,6 +335,8 @@ private struct Card<Content: View>: View {
     /// What the card does, when that isn't just its title: VoiceOver reads it as the
     /// button's name, and Voice Control answers to it as well as to the title.
     var action: String? = nil
+    /// What VoiceOver reads with the size, when that isn't the subtitle.
+    var spokenSummary: String? = nil
     /// The bottom half in coral. Off: the whole card on its own colour.
     var twoTone = true
     @ViewBuilder var content: Content
@@ -365,10 +367,11 @@ private struct Card<Content: View>: View {
 
     /// "1 item ready for final review, frees 2.5 MB".
     private var spokenValue: String {
+        let summary = spokenSummary ?? subtitle
         switch stat {
-        case .none: subtitle
-        case .loading: "\(subtitle), \(statLabel.lowercased()) calculating"
-        case .value(let value): "\(subtitle), \(statLabel.lowercased()) \(value)"
+        case .none: return summary
+        case .loading: return "\(summary), \(statLabel.lowercased()) calculating"
+        case .value(let value): return "\(summary), \(statLabel.lowercased()) \(value)"
         }
     }
 
