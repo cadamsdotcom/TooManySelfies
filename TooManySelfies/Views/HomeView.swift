@@ -261,7 +261,7 @@ struct HomeView: View {
             Text("That’s everything!")
                 .font(.title3.weight(.semibold))
             if let cutoff = model.state.reviewCutoff {
-                Text("We look for similar items from \(cutoff.formatted(date: .abbreviated, time: .omitted)) on.")
+                Text("At least, that’s everything since \(cutoff.formatted(date: .abbreviated, time: .omitted))…")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
