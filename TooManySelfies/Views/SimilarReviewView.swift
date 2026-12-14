@@ -46,8 +46,8 @@ struct SimilarReviewView: View {
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 ScanRing()
-                // Only once there's a decision to undo.
-                if !history.isEmpty {
+                // Only once there's a decision to undo, and not on the all-done screen.
+                if !history.isEmpty, group != nil {
                     Button("Undo", systemImage: "arrow.uturn.backward") { undo() }
                 }
                 // Only when stepping through: a group opened on its own goes back when decided.
@@ -334,9 +334,6 @@ struct SimilarReviewView: View {
                     Text("Review & Delete \(Format.plural(model.cartCount, "item"))")
                 }
                 .buttonStyle(.action(.destructive))
-            }
-            if !history.isEmpty {
-                Button("Undo", systemImage: "arrow.uturn.backward") { undo() }
             }
         }
     }

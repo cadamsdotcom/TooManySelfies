@@ -66,8 +66,8 @@ struct LargeItemsReviewView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                // Only once there's a decision to undo.
-                if !history.isEmpty {
+                // Only once there's a decision to undo, and not on the all-done screen.
+                if !history.isEmpty, currentID != nil {
                     Button("Undo", systemImage: "arrow.uturn.backward") { undo() }
                 }
             }
