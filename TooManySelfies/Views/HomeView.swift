@@ -223,12 +223,12 @@ struct HomeView: View {
     }
 
     /// "Nothing for review · 3 kept · 12 smaller than 1 GB": what the list still holds,
-    /// which is why its button can still be tapped.
+    /// which is why the card can still be tapped. The card shows the parts as a list.
     private func nothingForReview(kept: Int, other: Int, _ otherLabel: String) -> String {
         var parts = ["Nothing for review"]
         if kept > 0 { parts.append("\(Format.number(kept)) kept") }
         if other > 0 { parts.append("\(Format.number(other)) \(otherLabel)") }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: subtitlePartSeparator)
     }
 
     private var largeStat: CardStat {
@@ -291,6 +291,10 @@ private struct HomeMenu: View {
     }
 }
 
+/// Between the parts of a card's subtitle, which then shows each on a line of its own.
+/// (VoiceOver reads the subtitle as it is, parts and all.)
+private let subtitlePartSeparator = " · "
+
 /// What sits to the left of a card's name.
 private enum CardIcon {
     /// A picture in the app icon's style, from the asset catalog.
@@ -336,6 +340,8 @@ private struct Card<Content: View>: View {
     /// The name and the size are set the same, so they read as one line.
     private static var figureFont: Font { .title3.weight(.semibold) }
     private let iconGap: CGFloat = 12
+    /// The card's corners, and its subtitle box's.
+    private static var cornerRadius: CGFloat { 16 }
 
     /// The whole card is one button to assistive tech: a button drawn inside it is part of
     /// it, not a second control, so there's never a question of which one a tap means.
@@ -402,8 +408,8 @@ private struct Card<Content: View>: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
-        .contentShape(RoundedRectangle(cornerRadius: 16))
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Self.cornerRadius))
+        .contentShape(RoundedRectangle(cornerRadius: Self.cornerRadius))
     }
 
     /// Shaped like an app icon. A picture's baseline is its bottom edge, which would sit it on
@@ -449,13 +455,23 @@ private struct Card<Content: View>: View {
     }
 
     /// A row of its own under the icon, name and size, centred across the card.
+    /// Each part (joined by `subtitlePartSeparator`) centred on a line of its own, in a box
+    /// with the card's own corner radius: one part or several, it looks the same.
     private var subtitleText: some View {
-        Text(subtitle)
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            .monospacedDigit()
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
+        VStack(spacing: 2) {
+            ForEach(Array(subtitle.components(separatedBy: subtitlePartSeparator).enumerated()), id: \.offset) { _, part in
+                Text(part)
+            }
+        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(.white)
+        .monospacedDigit()
+        .multilineTextAlignment(.center)
+        .padding(.vertical, 10)
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity)
+        // The app icon's coral, bright like a button: the card is one.
+        .background(Theme.coral, in: RoundedRectangle(cornerRadius: Self.cornerRadius))
     }
 
     /// The label is set apart by size, case and spacing rather than a colour of its own.
