@@ -35,36 +35,38 @@ struct ActionButtonStyle: ButtonStyle {
     var kind: Kind = .primary
 
     func makeBody(configuration: Configuration) -> some View {
-        Face(kind: kind, label: configuration.label, pressed: configuration.isPressed)
+        ActionFace(kind: kind, pressed: configuration.isPressed) { configuration.label }
+    }
+}
+
+/// How an action button looks, for a label that is part of something bigger that's tapped
+/// (a Home card) rather than a button of its own. A view of its own so it can read whether
+/// it's enabled.
+struct ActionFace<Label: View>: View {
+    var kind: ActionButtonStyle.Kind = .primary
+    var pressed = false
+    @ViewBuilder let label: Label
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
+        label
+            .font(.body.weight(.semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .padding(.horizontal, 18)
+            .frame(minHeight: 50)
+            .foregroundStyle(.white)
+            .background(fill, in: shape)
+            .contentShape(shape)
+            .opacity(isEnabled ? (pressed ? 0.7 : 1) : 0.4)
     }
 
-    // A view of its own so it can read whether the button is enabled.
-    private struct Face: View {
-        let kind: Kind
-        let label: ButtonStyleConfiguration.Label
-        let pressed: Bool
-        @Environment(\.isEnabled) private var isEnabled
-
-        var body: some View {
-            let shape = RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
-            label
-                .font(.body.weight(.semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .padding(.horizontal, 18)
-                .frame(minHeight: 50)
-                .foregroundStyle(.white)
-                .background(fill, in: shape)
-                .contentShape(shape)
-                .opacity(isEnabled ? (pressed ? 0.7 : 1) : 0.4)
-        }
-
-        private var fill: AnyShapeStyle {
-            switch kind {
-            case .primary: AnyShapeStyle(Theme.brand)
-            case .destructive: AnyShapeStyle(Color.red)
-            case .quiet: AnyShapeStyle(Color(uiColor: .tertiarySystemFill))
-            }
+    private var fill: AnyShapeStyle {
+        switch kind {
+        case .primary: AnyShapeStyle(Theme.brand)
+        case .destructive: AnyShapeStyle(Color.red)
+        case .quiet: AnyShapeStyle(Color(uiColor: .tertiarySystemFill))
         }
     }
 }

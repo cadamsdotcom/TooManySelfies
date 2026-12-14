@@ -237,8 +237,8 @@ struct HomeView: View {
         return .value(Format.bytes(model.largeBytes, estimated: model.largeHasEstimates))
     }
 
-    /// The one card that isn't a link as a whole: it has a button of its own, so deleting
-    /// is always a deliberate tap on "Review & Delete".
+    /// Like the others, a link as a whole. Its "Review & Delete" is drawn as a button so the
+    /// way to deleting is plain, but it's part of the card: nothing is deleted from Home.
     private var cartCard: some View {
         Card(
             title: "Ready to delete",
@@ -246,13 +246,14 @@ struct HomeView: View {
             stat: model.cartSizeLoading ? .loading : .value(model.cartSizeText),
             // Not "up to": this is what's on the list, not an estimate of what could be.
             statLabel: "Frees",
-            subtitle: "\(Format.plural(model.cartCount, "item")) ready for final review"
+            subtitle: "\(Format.plural(model.cartCount, "item")) ready for final review",
+            destination: .checkout,
+            enabled: model.libraryLoaded,
+            action: "Review & Delete"
         ) {
-            NavigationLink(value: Route.checkout) {
+            ActionFace(kind: .destructive) {
                 Text("Review & Delete").frame(maxWidth: .infinity)
             }
-            .buttonStyle(.action(.destructive))
-            .disabled(!model.libraryLoaded)
             Text("Items go to Recently Deleted and can be recovered for 30 days.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -307,8 +308,8 @@ private enum CardStat {
     case value(String)
 }
 
-/// A Home card. Usually the whole card is a link to its list (`destination`); a card with
-/// controls of its own (`content`) isn't a link.
+/// A Home card: the whole card is a link to its screen. Anything in `content` (the delete
+/// list's "Review & Delete") is part of the link, not a control of its own.
 private struct Card<Content: View>: View {
     let title: String
     let icon: CardIcon
@@ -316,10 +317,13 @@ private struct Card<Content: View>: View {
     /// What the size means, in small capitals above it.
     var statLabel = "Free up to"
     let subtitle: String
-    /// Where a tap anywhere on the card goes. nil: the card's own `content` has the controls.
-    var destination: Route? = nil
+    /// Where a tap anywhere on the card goes.
+    let destination: Route
     /// Off: the card can't be tapped (its chevron goes), but still says what it holds.
     var enabled = true
+    /// What the card does, when that isn't just its title: VoiceOver reads it as the
+    /// button's name, and Voice Control answers to it as well as to the title.
+    var action: String? = nil
     @ViewBuilder var content: Content
 
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -333,17 +337,27 @@ private struct Card<Content: View>: View {
     private static var figureFont: Font { .title3.weight(.semibold) }
     private let iconGap: CGFloat = 12
 
+    /// The whole card is one button to assistive tech: a button drawn inside it is part of
+    /// it, not a second control, so there's never a question of which one a tap means.
     var body: some View {
-        if let destination {
-            NavigationLink(value: destination) { face }
-                .buttonStyle(CardPress())
-                .disabled(!enabled)
-        } else {
-            face
+        NavigationLink(value: destination) { face }
+            .buttonStyle(CardPress())
+            .disabled(!enabled)
+            .accessibilityLabel(action ?? title)
+            .accessibilityValue(spokenValue)
+            .accessibilityInputLabels(action.map { [$0, title] } ?? [title])
+    }
+
+    /// "1 item ready for final review, frees 2.5 MB".
+    private var spokenValue: String {
+        switch stat {
+        case .none: subtitle
+        case .loading: "\(subtitle), \(statLabel.lowercased()) calculating"
+        case .value(let value): "\(subtitle), \(statLabel.lowercased()) \(value)"
         }
     }
 
-    private var showsChevron: Bool { destination != nil && enabled }
+    private var showsChevron: Bool { enabled }
 
     /// Matches the arrow on the list rows the card leads to.
     private var chevron: some View {
