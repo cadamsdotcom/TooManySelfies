@@ -464,14 +464,15 @@ private struct Card<Content: View>: View {
             }
         }
         .font(.subheadline.weight(.semibold))
-        .foregroundStyle(.white)
+        .foregroundStyle(.primary)
         .monospacedDigit()
         .multilineTextAlignment(.center)
         .padding(.vertical, 10)
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity)
-        // The app icon's coral, bright like a button: the card is one.
-        .background(Theme.coral, in: RoundedRectangle(cornerRadius: Self.cornerRadius))
+        // The app icon's coral, toned down: bright enough to read as part of the button
+        // the card is, soft enough to sit behind its text.
+        .background(Theme.coral.opacity(0.45), in: RoundedRectangle(cornerRadius: Self.cornerRadius))
     }
 
     /// The label is set apart by size, case and spacing rather than a colour of its own.
