@@ -11,6 +11,12 @@ enum Theme {
         colors: [Color(red: 0.431, green: 0.486, blue: 0.973), Color(red: 0.333, green: 0.376, blue: 0.890)],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
+    /// `brand`, more vivid: saturated, and sweeping from blue to violet across the bottom
+    /// of a Home card. Dimmed by opacity when the card has nothing to review.
+    static let brandVivid = LinearGradient(
+        colors: [Color(red: 0.459, green: 0.553, blue: 1.0), Color(red: 0.443, green: 0.302, blue: 0.976)],
+        startPoint: .topLeading, endPoint: .bottomTrailing
+    )
     /// The app icon's background (#FF9A5A to #FF3D7F), for tiles drawn to sit beside it.
     static let coral = LinearGradient(
         colors: [Color(red: 1, green: 0.604, blue: 0.353), Color(red: 1, green: 0.239, blue: 0.498)],
@@ -409,9 +415,16 @@ private struct CartButton: View {
         }
     }
 
+    private var onGlass: Bool {
+        if #available(iOS 26, *) { true } else { false }
+    }
+
     private var link: some View {
         NavigationLink(value: Route.checkout) {
             Image(systemName: "arrow.right")
+                // White on the tinted glass in both appearances: left to the button style,
+                // it's dark in Dark Mode. Before iOS 26 there's no glass, so the usual tint.
+                .foregroundStyle(onGlass ? AnyShapeStyle(.white) : AnyShapeStyle(.tint))
                 .overlay(alignment: .topTrailing) {
                     if #unavailable(iOS 26), model.cartCount > 0 {
                         Text("\(model.cartCount)")

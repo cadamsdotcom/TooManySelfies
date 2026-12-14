@@ -70,6 +70,7 @@ struct HomeView: View {
             stat: similarStat,
             subtitle: similarSubtitle,
             hasItems: model.summariesReady && model.reviewGroupCount > 0,
+            badge: model.summariesReady ? model.reviewGroupCount : 0,
             destination: .similarList,
             // Open even with nothing in it: the list says so, and fills in as the scan finds groups.
             enabled: model.libraryLoaded
@@ -83,6 +84,7 @@ struct HomeView: View {
             stat: model.duplicatesToRemove > 0 ? .value(Format.bytes(model.duplicatesToRemoveBytes)) : .none,
             subtitle: duplicatesSubtitle,
             hasItems: model.duplicatesToRemove > 0,
+            badge: model.duplicatesToRemove,
             destination: .duplicatesList,
             enabled: model.libraryLoaded
         )
@@ -219,6 +221,7 @@ struct HomeView: View {
             stat: largeStat,
             subtitle: largeSubtitle,
             hasItems: model.summariesReady && model.scan.phase != .measuring && model.largeCount > 0,
+            badge: model.summariesReady && model.scan.phase != .measuring ? model.largeCount : 0,
             destination: .largeList,
             enabled: model.libraryLoaded
         )
@@ -288,6 +291,7 @@ struct HomeView: View {
             // Not "up to": this is what's on the list, not an estimate of what could be.
             statLabel: "Frees",
             subtitle: "\(Format.plural(model.cartCount, "item")) ready for final review",
+            badge: model.cartCount,
             destination: .checkout,
             enabled: model.libraryLoaded,
             action: "Review & Delete",
@@ -361,6 +365,9 @@ private struct Card<Content: View>: View {
     /// There's something to review: the subtitle stands out, semibold and in the primary
     /// colour. Otherwise ("Nothing for review…") it's regular and grey.
     var hasItems = false
+    /// How many there are to review, in a red badge on the icon's corner, like an app's.
+    /// None at 0.
+    var badge = 0
     /// Where a tap anywhere on the card goes.
     let destination: Route
     /// Off: the card can't be tapped (its chevron goes), but still says what it holds.
@@ -368,7 +375,7 @@ private struct Card<Content: View>: View {
     /// What the card does, when that isn't just its title: VoiceOver reads it as the
     /// button's name, and Voice Control answers to it as well as to the title.
     var action: String? = nil
-    /// The bottom half in coral. Off: the whole card on its own colour.
+    /// The bottom half in the buttons' purple. Off: the whole card on its own colour.
     var twoTone = true
     @ViewBuilder var content: Content
 
@@ -416,7 +423,7 @@ private struct Card<Content: View>: View {
     }
 
     /// Two-tone: the name and size on the card's own colour, and the bottom (the subtitle,
-    /// and anything in `content`) on a dimmed coral, edge to edge.
+    /// and anything in `content`) on the buttons' purple, edge to edge.
     private var face: some View {
         VStack(spacing: 0) {
             top
@@ -429,8 +436,8 @@ private struct Card<Content: View>: View {
             .padding(.horizontal, 18)
             .padding(.vertical, 14)
             .frame(maxWidth: .infinity)
-            // Brighter when there's something to review.
-            .background(Theme.coral.opacity(twoTone ? (hasItems ? 0.85 : 0.2) : 0))
+            // Full strength when there's something to review.
+            .background(Theme.brandVivid.opacity(twoTone ? (hasItems ? 1 : 0.2) : 0))
         }
         .background(Color(uiColor: .secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius))
@@ -474,9 +481,34 @@ private struct Card<Content: View>: View {
         tile
             .frame(width: iconWidth, height: iconWidth)
             .clipShape(RoundedRectangle(cornerRadius: iconWidth * 0.225, style: .continuous))
+            .overlay(alignment: .topTrailing) { badgeView }
             .alignmentGuide(.lastTextBaseline) { $0[VerticalAlignment.center] + capHeight / 2 + lift }
             .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + capHeight / 2 + lift }
             .accessibilityHidden(true)
+    }
+
+    /// The Home Screen's badge, placed the same: measured on iOS 26, its centre 0.04 of the
+    /// icon's width in from the icon's corner, so it overhangs the corner by about a third.
+    /// A touch bigger than iOS's (0.42 of the icon across), so it reads at this smaller size. Round up to two digits; from three, a pill that grows
+    /// leftwards from the same right end. Already said by the subtitle, so not spoken.
+    @ViewBuilder
+    private var badgeView: some View {
+        if badge > 0 {
+            let text = Format.number(badge)
+            let diameter = iconWidth * 0.46
+            let inset = iconWidth * 0.04
+            Text(text)
+                .font(.system(size: diameter * 0.62))
+                .monospacedDigit()
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, text.count > 2 ? diameter * 0.3 : 0)
+                .frame(minWidth: diameter, minHeight: diameter, maxHeight: diameter)
+                .background(Color.red, in: Capsule())
+                .offset(x: diameter / 2 - inset, y: inset - diameter / 2)
+                .accessibilityHidden(true)
+        }
     }
 
     @ViewBuilder
@@ -518,7 +550,8 @@ private struct Card<Content: View>: View {
             }
         }
         .font(.subheadline.weight(hasItems ? .semibold : .regular))
-        .foregroundStyle(hasItems ? .primary : .secondary)
+        // White on the full-strength purple.
+        .foregroundStyle(hasItems && twoTone ? AnyShapeStyle(.white) : hasItems ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
         .monospacedDigit()
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
@@ -708,11 +741,11 @@ extension Card where Content == EmptyView {
     /// A card that is a link as a whole, with nothing below its subtitle.
     init(
         title: String, icon: CardIcon, stat: CardStat = .none, statLabel: String = "Free up to",
-        subtitle: String, hasItems: Bool = false, destination: Route, enabled: Bool
+        subtitle: String, hasItems: Bool = false, badge: Int = 0, destination: Route, enabled: Bool
     ) {
         self.init(
             title: title, icon: icon, stat: stat, statLabel: statLabel, subtitle: subtitle, hasItems: hasItems,
-            destination: destination, enabled: enabled
+            badge: badge, destination: destination, enabled: enabled
         ) { EmptyView() }
     }
 }
