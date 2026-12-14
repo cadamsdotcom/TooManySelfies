@@ -432,7 +432,7 @@ private struct CartButton: View {
 }
 
 /// A heading inside a list that runs on past it: "For Review (321)" above what's
-/// offered for review, "Before cutoff (5,678)" where that stops.
+/// offered for review, "Below size cutoff (5,678)" where that stops.
 struct ListMarker: View {
     let title: String
     let count: Int

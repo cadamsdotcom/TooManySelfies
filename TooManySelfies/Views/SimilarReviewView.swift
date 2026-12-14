@@ -14,9 +14,6 @@ struct SimilarReviewView: View {
     @State private var selection: String?
     @State private var keepers: Set<String> = []
     @State private var started = false
-    /// Review Many found nothing For Review, so it runs on through the groups from before
-    /// the cutoff as though there were none.
-    @State private var ignoringCutoff = false
     @State private var place: String?
     /// Bumped on each long-press, for its haptic.
     @State private var longPresses = 0
@@ -58,7 +55,6 @@ struct SimilarReviewView: View {
         .onAppear {
             guard !started else { return }
             started = true
-            if startID == nil, model.onlyBeforeCutoffLeft(kind) { ignoringCutoff = true }
             load(startID.flatMap { model.group(id: $0, kind: kind) } ?? next(after: nil))
         }
         .onChange(of: model.groups(kind)) {
@@ -193,7 +189,7 @@ struct SimilarReviewView: View {
     private func header(_ group: PhotoGroup) -> some View {
         let kept = keepers.intersection(group.memberIDs).count
         return VStack(spacing: 2) {
-            ReviewProgressText(group: group, ignoringCutoff: ignoringCutoff)
+            ReviewProgressText(group: group)
             Text("Keeping \(kept) of \(group.memberIDs.count)")
                 .fontWeight(.semibold)
         }
@@ -311,13 +307,13 @@ struct SimilarReviewView: View {
     /// Months that still have groups to review. Hidden when there are none.
     @ViewBuilder
     private var monthMenu: some View {
-        let months = model.reviewMonths(kind, ignoringCutoff: ignoringCutoff)
+        let months = model.reviewMonths(kind)
         if !months.isEmpty {
             Menu {
                 ForEach(months, id: \.start) { month in
                     Button("\(month.start.formatted(.dateTime.month(.wide).year())) · \(month.count)") {
                         if let current = currentID { history.append((id: current, undo: nil)) }
-                        load(model.firstReviewGroup(inMonthOf: month.start, kind: kind, ignoringCutoff: ignoringCutoff))
+                        load(model.firstReviewGroup(inMonthOf: month.start, kind: kind))
                     }
                 }
             } label: {
@@ -343,7 +339,7 @@ struct SimilarReviewView: View {
     }
 
     private func next(after id: String?) -> PhotoGroup? {
-        model.nextGroup(after: id, kind: kind, ignoringCutoff: ignoringCutoff)
+        model.nextGroup(after: id, kind: kind)
     }
 
     private func toggle(_ id: String) {
@@ -559,13 +555,12 @@ private struct BestExplainer: View {
 private struct ReviewProgressText: View {
     @Environment(AppModel.self) private var model
     let group: PhotoGroup
-    var ignoringCutoff = false
 
     var body: some View {
         if group.status == .kept {
             Text("Kept earlier")
         } else {
-            Text("\(model.reviewCount(inMonthOf: group.date, kind: group.kind, ignoringCutoff: ignoringCutoff)) left this month · \(model.reviewCount(group.kind, ignoringCutoff: ignoringCutoff)) for review in total")
+            Text("\(model.reviewCount(inMonthOf: group.date, kind: group.kind)) left this month · \(model.reviewCount(group.kind)) for review in total")
         }
     }
 }
@@ -600,14 +595,9 @@ struct SimilarListView: View {
     var body: some View {
         let all = model.groups(kind)
         let review = all.filter { model.needsReview($0) }
-        let older = all.filter { $0.status == .toReview && !model.needsReview($0) }
         let kept = all.filter { $0.status == .kept }
-        // One run of months, newest first. The cutoff can fall inside a month, which then
-        // appears on both sides of the "Before cutoff" marker.
-        let reviewMonths = byMonth(review)
-        let olderMonths = byMonth(older)
-        let months = reviewMonths + olderMonths
-        let cutoff = model.state.reviewCutoff
+        // Months newest first. Only groups from the cutoff on are here.
+        let months = byMonth(review)
         ScrollViewReader { proxy in
             List {
                 if !kept.isEmpty {
@@ -624,19 +614,7 @@ struct SimilarListView: View {
                 if !review.isEmpty {
                     ListMarker(title: "For Review", count: review.count)
                 }
-                ForEach(reviewMonths, id: \.start) { month in
-                    Section(month.start.formatted(.dateTime.month(.wide).year())) {
-                        ForEach(month.groups) { row($0) }
-                    }
-                }
-                if !older.isEmpty {
-                    ListMarker(
-                        title: "Before cutoff",
-                        count: older.count,
-                        detail: cutoff.map { "Older than \($0.formatted(date: .abbreviated, time: .omitted))." }
-                    )
-                }
-                ForEach(olderMonths, id: \.start) { month in
+                ForEach(months, id: \.start) { month in
                     Section(month.start.formatted(.dateTime.month(.wide).year())) {
                         ForEach(month.groups) { row($0) }
                     }
@@ -693,8 +671,7 @@ struct SimilarListView: View {
                         Text("Review Many").frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.action)
-                    // With nothing For Review, it runs on the groups from before the cutoff.
-                    .disabled(review.isEmpty && older.isEmpty)
+                    .disabled(review.isEmpty)
                     if kind == .duplicates {
                         // Keeps one copy of each set (or its favorites); nothing is deleted
                         // until checkout.
@@ -703,25 +680,24 @@ struct SimilarListView: View {
                         } label: {
                             // Short enough for one line beside Review Many; the
                             // confirmation says what they are.
-                            Text(model.removableNow > 0 ? "Remove All \(Format.number(model.removableNow))" : "Remove All")
+                            Text(model.duplicatesToRemove > 0 ? "Remove All \(Format.number(model.duplicatesToRemove))" : "Remove All")
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.action(.destructive))
-                        .disabled(model.removableNow == 0)
+                        .disabled(model.duplicatesToRemove == 0)
                     }
                 }
                 .padding()
                 .background(.bar)
             }
             .confirmationDialog(
-                "Remove \(Format.plural(model.removableNow, "duplicate"))?",
+                "Remove \(Format.plural(model.duplicatesToRemove, "duplicate"))?",
                 isPresented: $confirmRemove,
                 titleVisibility: .visible
             ) {
                 Button("Remove Duplicates", role: .destructive) { model.removeAllDuplicates() }
             } message: {
-                Text((model.duplicatesToRemove == 0 ? "These are from before the cutoff. " : "")
-                     + "One copy of each photo is kept: a favorite if there is one, otherwise the newest. The other copies go on the Review & Delete list. Nothing is deleted yet.")
+                Text("One copy of each photo is kept: a favorite if there is one, otherwise the newest. The other copies go on the Review & Delete list. Nothing is deleted yet.")
             }
             .navigationTitle(kind.listTitle)
             .navigationBarTitleDisplayMode(.inline)

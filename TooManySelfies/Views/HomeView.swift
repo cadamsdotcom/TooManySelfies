@@ -13,9 +13,8 @@ struct HomeView: View {
                 if showsStatus { statusCard }
                 similarCard
                 largeCard
-                // Only when there are duplicates: to remove, from before the cutoff, or kept.
-                if model.duplicatesToRemove > 0 || model.duplicateSetsBeforeCutoff > 0
-                    || model.keptDuplicateSets > 0 { duplicatesCard }
+                // Only when there are duplicates: to remove, or kept.
+                if model.duplicatesToRemove > 0 || model.keptDuplicateSets > 0 { duplicatesCard }
                 if model.cartCount > 0 { cartCard }
                 if model.authStatus == .limited {
                     Text("TooManySelfies only has access to some of your photos. Allow full access in Settings › Privacy & Security › Photos to scan everything.")
@@ -78,11 +77,7 @@ struct HomeView: View {
 
     private var duplicatesSubtitle: String {
         if model.duplicatesToRemove == 0 {
-            // Copies, like the headline and the Remove button: one count throughout.
-            return nothingForReview(
-                kept: model.keptDuplicateSets,
-                other: model.beforeCutoffDuplicatesToRemove, "from before cutoff"
-            )
+            return nothingForReview(kept: model.keptDuplicateSets, other: 0, "")
         }
         return Format.plural(model.duplicatesToRemove, "duplicate item")
     }
@@ -198,7 +193,7 @@ struct HomeView: View {
             if model.isScanning { return "Looking for similar photos…" }
             return nothingForReview(
                 kept: model.keptGroupCount,
-                other: model.beforeCutoffGroupCount, "from before cutoff"
+                other: 0, ""
             )
         }
         return Format.plural(model.reviewGroupCount, "group")
@@ -227,7 +222,7 @@ struct HomeView: View {
         return "\(Format.plural(model.largeCount, "item")) over \(Format.bytes(model.state.largeMinBytes))"
     }
 
-    /// "Nothing for review · 3 kept · 12 from before cutoff": what the list still holds,
+    /// "Nothing for review · 3 kept · 12 smaller than 1 GB": what the list still holds,
     /// which is why its button can still be tapped.
     private func nothingForReview(kept: Int, other: Int, _ otherLabel: String) -> String {
         var parts = ["Nothing for review"]

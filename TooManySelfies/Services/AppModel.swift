@@ -31,21 +31,15 @@ final class AppModel {
     // Summaries for Home
     private(set) var reviewGroupCount = 0
     private(set) var keptGroupCount = 0
-    /// Undecided groups from before the cutoff: listed, but not offered for review.
-    private(set) var beforeCutoffGroupCount = 0
     private(set) var reclaimableBytes: Int64 = 0
     // Duplicates. Every count of duplicates shown is a count of copies, all from
     // `newlyRemoved(by:)`: the copies Remove Duplicates would put on the delete list.
-    /// Copies in the For Review sets: Home's headline and size, the badge, Remove N.
+    /// Copies in the sets still to review: Home's headline and size, the badge, Remove All.
     private(set) var duplicatesToRemove = 0
     private(set) var duplicatesToRemoveBytes: Int64 = 0
-    /// Copies in the sets from before the cutoff: Home's "from before cutoff", and Remove N
-    /// once nothing is For Review.
-    private(set) var beforeCutoffDuplicatesToRemove = 0
     /// Sets, not copies: what stepping through them counts ("N for review in total"), as
     /// similar groups are counted.
     private(set) var duplicateSetsForReview = 0
-    private(set) var duplicateSetsBeforeCutoff = 0
     private(set) var keptDuplicateSets = 0
     private(set) var largeCount = 0
     private(set) var largeBytes: Int64 = 0
@@ -253,9 +247,26 @@ final class AppModel {
     }
 
     /// Similar groups and duplicate sets older than this day stop being offered for review.
+    /// Only photos from this day on are looked at. Moved earlier, the newly covered days
+    /// are processed straight away; moved later, what's already been found is kept, just
+    /// not shown.
     func setReviewCutoff(_ date: Date) {
-        updateState { $0.reviewCutoff = Calendar.current.startOfDay(for: date) }
-        refreshSummaries()
+        let day = Calendar.current.startOfDay(for: date)
+        let earlier = day < cutoff
+        updateState { $0.reviewCutoff = day }
+        regroup()
+        if earlier, indexReady, isAuthorized, !scanIsBackground {
+            stopScan()
+            startScan()
+        }
+    }
+
+    /// The first day looked at.
+    var cutoff: Date { state.reviewCutoff ?? .distantPast }
+
+    /// A burst reaching the cutoff: its photos are analyzed.
+    private func isAfterCutoff(_ burst: [String]) -> Bool {
+        (burst.last.flatMap { index.info[$0]?.date } ?? .distantPast) >= cutoff
     }
 
     /// Items under this size stop being offered for review as large items.
@@ -333,7 +344,7 @@ final class AppModel {
         let analyzedAny = await analyzeBursts(background: background)
         if !Task.isCancelled {
             // Analysis is done even if copies are still being checked; they show their own progress.
-            let totalPhotos = index.bursts.reduce(0) { $0 + $1.count }
+            let totalPhotos = index.bursts.filter(isAfterCutoff).reduce(0) { $0 + $1.count }
             scan = ScanStatus(phase: .complete, done: totalPhotos, total: totalPhotos)
             updateLibraryLoaded()
         }
@@ -351,10 +362,12 @@ final class AppModel {
     /// Analyzes the bursts not analyzed yet, newest first, regrouping as it goes.
     /// True if there were any.
     private func analyzeBursts(background: Bool) async -> Bool {
-        let totalPhotos = index.bursts.reduce(0) { $0 + $1.count }
+        // Only photos from the cutoff on are looked at.
+        let bursts = index.bursts.filter(isAfterCutoff)
+        let totalPhotos = bursts.reduce(0) { $0 + $1.count }
         let snapshot = grouper()
         let pending: [[String]] = await Task.detached(priority: .userInitiated) {
-            Array(snapshot.index.bursts.filter { !snapshot.isAnalyzed($0) }.reversed())
+            Array(bursts.filter { !snapshot.isAnalyzed($0) }.reversed())
         }.value
         if Task.isCancelled { return false }
         let pendingPhotos = pending.reduce(0) { $0 + $1.count }
@@ -519,7 +532,10 @@ final class AppModel {
             copies = copies.filter { wanted[$0.key] != nil }
             markDirty(.copies)
         }
-        let unchecked = wanted.filter { copies[$0.key] == nil }
+        // Only pairs from the cutoff on are checked. Results from before it are kept, for when
+        // the cutoff moves back.
+        let from = cutoff
+        let unchecked = wanted.filter { copies[$0.key] == nil && $0.value.0.date >= from }
         if !unchecked.isEmpty {
             copyCheck = DownloadStatus(done: 0, total: unchecked.count)
             defer { copyCheck = nil }
@@ -581,7 +597,7 @@ final class AppModel {
                 status: PhotoGroup.status(of: members, kept: state.kept, reviewed: state.reviewed)
             ))
         }
-        return result.sorted { $0.date > $1.date }
+        return result.filter { $0.date >= cutoff }.sorted { $0.date > $1.date }
     }
 
     // MARK: - Grouping
@@ -608,7 +624,7 @@ final class AppModel {
     /// straight away; the scan uses `regroupInBackground`.
     func regroup() {
         regroupCount += 1
-        groups = grouper().groups()
+        groups = grouper().groups().filter { $0.date >= cutoff }
         duplicateGroups = duplicateSets()
         groupsChanged()
     }
@@ -621,14 +637,17 @@ final class AppModel {
         let result = await Task.detached(priority: .userInitiated) { snapshot.groups() }.value
         // A user action regrouped meanwhile with newer choices: this result is stale.
         guard !Task.isCancelled, regroupCount == started else { return }
-        groups = result
+        groups = result.filter { $0.date >= cutoff }
         duplicateGroups = duplicateSets()
         groupsChanged()
     }
 
     private func groupsChanged() {
-        iCloudOnlyCount = records.values.reduce(0) { $0 + ($1.needsICloud ? 1 : 0) }
-        copiesInICloud = currentCopies(.needsICloud).count
+        let from = cutoff
+        iCloudOnlyCount = records.reduce(0) { sum, entry in
+            sum + (entry.value.needsICloud && (index.info[entry.key]?.date ?? .distantPast) >= from ? 1 : 0)
+        }
+        copiesInICloud = currentCopies(.needsICloud).filter { (index.info[$0.a]?.date ?? .distantPast) >= cutoff }.count
         refreshSummaries()
     }
 
@@ -638,56 +657,39 @@ final class AppModel {
         Grouper.breakdown(records[id], maxSharpness: maxSharpness)
     }
 
-    /// Not reviewed yet, and recent enough to be offered for review.
+    /// Not reviewed yet. (Only groups from the cutoff on are shown at all.)
     func needsReview(_ group: PhotoGroup) -> Bool {
-        group.status == .toReview && group.date >= (state.reviewCutoff ?? .distantPast)
+        group.status == .toReview && group.date >= cutoff
     }
 
-    /// Next group to review, newest first. Kept groups and ones before the cutoff aren't offered.
-    /// Offered when stepping through. `ignoringCutoff`: any group not reviewed yet, as when
-    /// Review Many runs on the groups from before the cutoff because nothing newer is left.
-    func isOffered(_ group: PhotoGroup, ignoringCutoff: Bool) -> Bool {
-        ignoringCutoff ? group.status == .toReview : needsReview(group)
+    /// Next group to review, newest first. Kept groups aren't offered.
+    func nextGroup(after currentID: String?, kind: GroupKind) -> PhotoGroup? {
+        groups(kind).first { needsReview($0) && $0.id != currentID }
     }
 
-    /// Next group to review, newest first. Kept groups aren't offered, nor (unless
-    /// `ignoringCutoff`) ones from before the cutoff.
-    func nextGroup(after currentID: String?, kind: GroupKind, ignoringCutoff: Bool = false) -> PhotoGroup? {
-        groups(kind).first { isOffered($0, ignoringCutoff: ignoringCutoff) && $0.id != currentID }
+    func reviewCount(_ kind: GroupKind) -> Int {
+        kind == .duplicates ? duplicateSetsForReview : reviewGroupCount
     }
 
-    /// Nothing is For Review, but there are groups from before the cutoff to go on to.
-    func onlyBeforeCutoffLeft(_ kind: GroupKind) -> Bool {
-        nextGroup(after: nil, kind: kind) == nil && nextGroup(after: nil, kind: kind, ignoringCutoff: true) != nil
-    }
-
-    func reviewCount(_ kind: GroupKind, ignoringCutoff: Bool = false) -> Int {
-        let beforeCutoff = kind == .duplicates ? duplicateSetsBeforeCutoff : beforeCutoffGroupCount
-        let forReview = kind == .duplicates ? duplicateSetsForReview : reviewGroupCount
-        return forReview + (ignoringCutoff ? beforeCutoff : 0)
-    }
-
-    func reviewMonths(_ kind: GroupKind, ignoringCutoff: Bool = false) -> [(start: Date, count: Int)] {
+    func reviewMonths(_ kind: GroupKind) -> [(start: Date, count: Int)] {
         let calendar = Calendar.current
         var counts: [Date: Int] = [:]
-        for g in groups(kind) where isOffered(g, ignoringCutoff: ignoringCutoff) {
+        for g in groups(kind) where needsReview(g) {
             let month = calendar.dateInterval(of: .month, for: g.date)?.start ?? g.date
             counts[month, default: 0] += 1
         }
         return counts.sorted { $0.key > $1.key }.map { (start: $0.key, count: $0.value) }
     }
 
-    func reviewCount(inMonthOf date: Date, kind: GroupKind, ignoringCutoff: Bool = false) -> Int {
+    func reviewCount(inMonthOf date: Date, kind: GroupKind) -> Int {
         groups(kind).filter {
-            isOffered($0, ignoringCutoff: ignoringCutoff)
-                && Calendar.current.isDate($0.date, equalTo: date, toGranularity: .month)
+            needsReview($0) && Calendar.current.isDate($0.date, equalTo: date, toGranularity: .month)
         }.count
     }
 
-    func firstReviewGroup(inMonthOf date: Date, kind: GroupKind, ignoringCutoff: Bool = false) -> PhotoGroup? {
+    func firstReviewGroup(inMonthOf date: Date, kind: GroupKind) -> PhotoGroup? {
         groups(kind).first {
-            isOffered($0, ignoringCutoff: ignoringCutoff)
-                && Calendar.current.isDate($0.date, equalTo: date, toGranularity: .month)
+            needsReview($0) && Calendar.current.isDate($0.date, equalTo: date, toGranularity: .month)
         }
     }
 
@@ -748,12 +750,8 @@ final class AppModel {
     }
 
     /// Reviews every duplicate set still to review, keeping each one's default keepers.
-    /// The For Review sets; if they have nothing left to remove, the sets from before the
-    /// cutoff, all in one go. The same choice as `removableNow`, so it does what the button says.
     func removeAllDuplicates() {
-        let sets = duplicatesToRemove > 0
-            ? duplicateGroups.filter { needsReview($0) }
-            : duplicateGroups.filter { $0.status == .toReview && !needsReview($0) }
+        let sets = duplicateGroups.filter { needsReview($0) }
         guard !sets.isEmpty else { return }
         let keepers = sets.map { defaultKeepers($0) }
         updateState { s in
@@ -885,9 +883,11 @@ final class AppModel {
     /// visual distances to their neighbors can be computed.
     func startICloudDownload() {
         guard downloadTask == nil, isAuthorized else { return }
-        let bursts = index.bursts.filter { burst in burst.contains { records[$0]?.needsICloud == true } }
+        let bursts = index.bursts.filter { burst in
+            isAfterCutoff(burst) && burst.contains { records[$0]?.needsICloud == true }
+        }
         let pendingIDs = Set(bursts.flatMap { $0 }.filter { records[$0]?.needsICloud == true })
-        let pendingCopies = currentCopies(.needsICloud)
+        let pendingCopies = currentCopies(.needsICloud).filter { (index.info[$0.a]?.date ?? .distantPast) >= cutoff }
         guard !pendingIDs.isEmpty || !pendingCopies.isEmpty else { return }
 
         download = DownloadStatus(done: 0, total: pendingIDs.count + pendingCopies.count, inFlight: 0, failed: 0)
@@ -986,21 +986,17 @@ final class AppModel {
         let review = groups.filter { needsReview($0) }
         reviewGroupCount = review.count
         keptGroupCount = groups.filter { $0.status == .kept }.count
-        beforeCutoffGroupCount = groups.filter { $0.status == .toReview && !needsReview($0) }.count
         reclaimableBytes = review.reduce(Int64(0)) { sum, g in
             let keep = defaultKeepers(g)
             return sum + g.memberIDs.filter { !keep.contains($0) }.reduce(Int64(0)) { $0 + size($1) }
         }
 
         let duplicateReview = duplicateGroups.filter { needsReview($0) }
-        let duplicateOlder = duplicateGroups.filter { $0.status == .toReview && !needsReview($0) }
         duplicateSetsForReview = duplicateReview.count
-        duplicateSetsBeforeCutoff = duplicateOlder.count
         keptDuplicateSets = duplicateGroups.filter { $0.status == .kept }.count
         let removable = newlyRemoved(by: duplicateReview)
         duplicatesToRemove = removable.count
         duplicatesToRemoveBytes = removable.reduce(Int64(0)) { $0 + size($1) }
-        beforeCutoffDuplicatesToRemove = newlyRemoved(by: duplicateOlder).count
 
         var count = 0
         var bytes: Int64 = 0
@@ -1036,9 +1032,6 @@ final class AppModel {
         }
         return result
     }
-
-    /// What the Remove Duplicates button does now: the For Review sets, or if none, the older ones.
-    var removableNow: Int { duplicatesToRemove > 0 ? duplicatesToRemove : beforeCutoffDuplicatesToRemove }
 
     // MARK: - App icon count
 

@@ -248,7 +248,7 @@ struct CutoffSettings: View {
         } header: {
             Text("Similar Photos & Duplicates")
         } footer: {
-            Text("Defaults to 7 days ago. Similar photos and duplicates taken before this date are listed under “Before cutoff”.")
+            Text("Defaults to 7 days ago. Only photos from this date on are looked at for similar photos and duplicates.")
         }
 
         Section {
