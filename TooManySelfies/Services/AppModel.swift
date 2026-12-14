@@ -265,7 +265,7 @@ final class AppModel {
     var cutoff: Date { state.reviewCutoff ?? .distantPast }
 
     /// How far "Look Back" moves the cutoff.
-    static let lookBackDays = 30
+    static let lookBackDays = 7
 
     /// Moves the cutoff back `lookBackDays`, so the scan goes on to those days.
     func lookFurtherBack() {
