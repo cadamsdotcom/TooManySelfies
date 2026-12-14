@@ -80,7 +80,7 @@ struct SimilarReviewView: View {
                 // Paging pager: swipe for the next photo, with a bounce at the ends.
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: 0) {
-                        ForEach(pages, id: \.self) { id in
+                        ForEach(Array(pages.enumerated()), id: \.element) { position, id in
                             if let asset = model.asset(id) {
                                 ZoomablePhoto(
                                     asset: asset,
@@ -90,7 +90,10 @@ struct SimilarReviewView: View {
                                     onZoomChange: { if id == current { zoomed = $0 } },
                                     accessibilityText: photoDescription(id, group, favorites: favorites)
                                         + ". Double-tap to \(keepers.contains(id) ? "delete" : "keep") it.",
-                                    longPressActionName: "Keep only this"
+                                    longPressActionName: "Keep only this",
+                                    neighbors: [position - 1, position + 1]
+                                        .filter { pages.indices.contains($0) }
+                                        .compactMap { model.asset(pages[$0]) }
                                 )
                                 .containerRelativeFrame([.horizontal, .vertical])
                             }

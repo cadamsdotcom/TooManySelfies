@@ -115,6 +115,9 @@ struct ZoomablePhoto: View {
     /// `longPressActionName` appears as an action for `onLongPress`.
     var accessibilityText: String? = nil
     var longPressActionName: String? = nil
+    /// In a pager: the photos either side, loaded at full resolution while this one is
+    /// on screen, so a swipe lands on a sharp photo.
+    var neighbors: [PHAsset] = []
     @Environment(\.displayScale) private var displayScale
     @State private var image: UIImage?
     /// Loading finished with nothing to show (deleted, or iCloud unreachable).
@@ -178,19 +181,26 @@ struct ZoomablePhoto: View {
             }
             .task(id: asset.localIdentifier) {
                 failed = false
-                // Fast preview first, then full resolution once the user pauses on it.
-                if let quick = await ImageLoader.image(
-                    for: asset, targetSize: CGSize(width: 400, height: 400), contentMode: .aspectFit
-                ), !Task.isCancelled {
-                    image = quick
+                let target = fullTarget(geo.size)
+                // Seen already, or loaded ahead: sharp straight away.
+                if let ready = DisplayImages.shared.cached(asset, targetSize: target) {
+                    image = ready
+                    return
                 }
+                // Otherwise a fast preview first, then full resolution once the user pauses on it.
+                let quick = await ImageLoader.image(
+                    for: asset, targetSize: CGSize(width: 400, height: 400), contentMode: .aspectFit
+                )
+                if Task.isCancelled { return }
+                // The sharp one may have arrived meanwhile (loaded ahead): never go back to the preview.
+                if let ready = DisplayImages.shared.cached(asset, targetSize: target) {
+                    image = ready
+                    return
+                }
+                if let quick { image = quick }
                 try? await Task.sleep(for: .milliseconds(150))
                 if Task.isCancelled { return }
-                let target = CGSize(
-                    width: geo.size.width * displayScale * 2,
-                    height: geo.size.height * displayScale * 2
-                )
-                let full = await ImageLoader.image(for: asset, targetSize: target, contentMode: .aspectFit)
+                let full = await DisplayImages.shared.image(for: asset, targetSize: target)
                 if Task.isCancelled { return }
                 if let full {
                     image = full
@@ -198,7 +208,17 @@ struct ZoomablePhoto: View {
                     failed = true
                 }
             }
+            // Load the photos either side while this one is on screen.
+            .task(id: isCurrent) {
+                guard isCurrent, !neighbors.isEmpty else { return }
+                DisplayImages.shared.prefetch(neighbors, targetSize: fullTarget(geo.size))
+            }
         }
+    }
+
+    /// Full resolution for this view: twice the screen's pixels, for zooming in.
+    private func fullTarget(_ size: CGSize) -> CGSize {
+        CGSize(width: size.width * displayScale * 2, height: size.height * displayScale * 2)
     }
 
     /// Keeps the zoomed photo's edges from being dragged inside the view.

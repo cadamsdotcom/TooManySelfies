@@ -300,3 +300,68 @@ enum Format {
         return String(format: "%d:%02d", s / 60, s % 60)
     }
 }
+
+/// Full-resolution photos for the photo pager, kept in memory so a page swiped away and
+/// back (SwiftUI rebuilds pages as they scroll) shows the sharp image at once, and so the
+/// next photo can be loaded before it's swiped to.
+actor DisplayImages {
+    static let shared = DisplayImages()
+
+    private final class Entry {
+        let image: UIImage
+        /// What it was loaded for: good enough for any request no bigger than this.
+        let target: CGSize
+        init(image: UIImage, target: CGSize) {
+            self.image = image
+            self.target = target
+        }
+    }
+
+    /// About 150 MB: 8–10 photos at screen size. NSCache drops them under memory pressure.
+    private nonisolated(unsafe) let cache: NSCache<NSString, Entry> = {
+        let cache = NSCache<NSString, Entry>()
+        cache.totalCostLimit = 150_000_000
+        return cache
+    }()
+    private var loading: [String: Task<UIImage?, Never>] = [:]
+
+    /// An edit changes the picture, so it's part of the key.
+    private nonisolated static func key(_ asset: PHAsset) -> String {
+        "\(asset.localIdentifier)@\(asset.modificationDate?.timeIntervalSince1970 ?? 0)"
+    }
+
+    /// The sharp image if it's already here.
+    nonisolated func cached(_ asset: PHAsset, targetSize: CGSize) -> UIImage? {
+        guard let entry = cache.object(forKey: Self.key(asset) as NSString),
+              entry.target.width >= targetSize.width * 0.9,
+              entry.target.height >= targetSize.height * 0.9 else { return nil }
+        return entry.image
+    }
+
+    /// The sharp image, loading it if need be. Two requests for one photo share one load.
+    func image(for asset: PHAsset, targetSize: CGSize) async -> UIImage? {
+        if let ready = cached(asset, targetSize: targetSize) { return ready }
+        let key = Self.key(asset)
+        if let running = loading[key] { return await running.value }
+        let task = Task<UIImage?, Never> {
+            await ImageLoader.image(for: asset, targetSize: targetSize, contentMode: .aspectFit)
+        }
+        loading[key] = task
+        let image = await task.value
+        loading[key] = nil
+        if let image, let cg = image.cgImage {
+            cache.setObject(
+                Entry(image: image, target: targetSize), forKey: key as NSString,
+                cost: cg.bytesPerRow * cg.height
+            )
+        }
+        return image
+    }
+
+    /// Starts loading photos about to be swiped to; returns straight away.
+    nonisolated func prefetch(_ assets: [PHAsset], targetSize: CGSize) {
+        for asset in assets where cached(asset, targetSize: targetSize) == nil {
+            Task { _ = await self.image(for: asset, targetSize: targetSize) }
+        }
+    }
+}
