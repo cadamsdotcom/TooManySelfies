@@ -57,15 +57,11 @@ struct HomeView: View {
             title: "Similar photos",
             icon: .image("AppIconImage"),
             stat: similarStat,
-            subtitle: similarSubtitle
-        ) {
-            NavigationLink(value: Route.similarList) {
-                Text("Review").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.action)
+            subtitle: similarSubtitle,
+            destination: .similarList,
             // Groups whose photos are all on the delete list aren't in the list.
-            .disabled(!model.libraryLoaded || !model.groups.contains { $0.status != .done })
-        }
+            enabled: model.libraryLoaded && model.groups.contains { $0.status != .done }
+        )
     }
 
     private var duplicatesCard: some View {
@@ -73,21 +69,17 @@ struct HomeView: View {
             title: "Duplicates",
             icon: .image("DuplicatesIcon"),
             stat: model.duplicatesToRemove > 0 ? .value(Format.bytes(model.duplicatesToRemoveBytes)) : .none,
-            subtitle: duplicatesSubtitle
-        ) {
-            NavigationLink(value: Route.duplicatesList) {
-                Text("Review").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.action)
-            .disabled(!model.libraryLoaded)
-        }
+            subtitle: duplicatesSubtitle,
+            destination: .duplicatesList,
+            enabled: model.libraryLoaded
+        )
     }
 
     private var duplicatesSubtitle: String {
         if model.duplicatesToRemove == 0 {
             return nothingForReview(kept: model.keptDuplicateCount, other: 0, "")
         }
-        return "\(Format.plural(model.duplicatesToRemove, "copy", "copies")) to remove, in \(Format.plural(model.duplicateReviewCount, "set"))"
+        return Format.plural(model.duplicatesToRemove, "duplicate item")
     }
 
     /// There's a scan or download to report on, or photos that are only in iCloud.
@@ -212,14 +204,10 @@ struct HomeView: View {
             title: "Large items",
             icon: .image("LargeItemsIcon"),
             stat: largeStat,
-            subtitle: largeSubtitle
-        ) {
-            NavigationLink(value: Route.largeList) {
-                Text("Review").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.action)
-            .disabled(!model.libraryLoaded)
-        }
+            subtitle: largeSubtitle,
+            destination: .largeList,
+            enabled: model.libraryLoaded
+        )
     }
 
     private var largeSubtitle: String {
@@ -249,6 +237,8 @@ struct HomeView: View {
         return .value(Format.bytes(model.largeBytes, estimated: model.largeHasEstimates))
     }
 
+    /// The one card that isn't a link as a whole: it has a button of its own, so deleting
+    /// is always a deliberate tap on "Review & Delete".
     private var cartCard: some View {
         Card(
             title: "Ready to delete",
@@ -317,6 +307,8 @@ private enum CardStat {
     case value(String)
 }
 
+/// A Home card. Usually the whole card is a link to its list (`destination`); a card with
+/// controls of its own (`content`) isn't a link.
 private struct Card<Content: View>: View {
     let title: String
     let icon: CardIcon
@@ -324,6 +316,10 @@ private struct Card<Content: View>: View {
     /// What the size means, in small capitals above it.
     var statLabel = "Free up to"
     let subtitle: String
+    /// Where a tap anywhere on the card goes. nil: the card's own `content` has the controls.
+    var destination: Route? = nil
+    /// Off: the card can't be tapped (its chevron goes), but still says what it holds.
+    var enabled = true
     @ViewBuilder var content: Content
 
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -338,6 +334,26 @@ private struct Card<Content: View>: View {
     private let iconGap: CGFloat = 12
 
     var body: some View {
+        if let destination {
+            NavigationLink(value: destination) { face }
+                .buttonStyle(CardPress())
+                .disabled(!enabled)
+        } else {
+            face
+        }
+    }
+
+    private var showsChevron: Bool { destination != nil && enabled }
+
+    /// Matches the arrow on the list rows the card leads to.
+    private var chevron: some View {
+        Image(systemName: "chevron.right")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.tertiary)
+            .accessibilityHidden(true)
+    }
+
+    private var face: some View {
         VStack(alignment: .leading, spacing: 20) {
             VStack(alignment: .leading, spacing: 16) {
                 if typeSize.isAccessibilitySize {
@@ -345,6 +361,10 @@ private struct Card<Content: View>: View {
                     HStack(alignment: .firstTextBaseline, spacing: iconGap) {
                         iconView
                         titleText
+                        if showsChevron {
+                            Spacer(minLength: 4)
+                            chevron
+                        }
                     }
                     subtitleText
                     statBlock(alignment: .leading)
@@ -359,6 +379,7 @@ private struct Card<Content: View>: View {
                         statBlock(alignment: .trailing)
                             .fixedSize()
                             .layoutPriority(1)
+                        if showsChevron { chevron }
                     }
                     subtitleText
                 }
@@ -368,6 +389,7 @@ private struct Card<Content: View>: View {
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+        .contentShape(RoundedRectangle(cornerRadius: 16))
     }
 
     /// Shaped like an app icon. A picture's baseline is its bottom edge, which would sit it on
@@ -599,5 +621,26 @@ struct SensitivitySheet: View {
                 }
             }
         }
+    }
+}
+
+extension Card where Content == EmptyView {
+    /// A card that is a link as a whole, with nothing below its subtitle.
+    init(
+        title: String, icon: CardIcon, stat: CardStat = .none, statLabel: String = "Free up to",
+        subtitle: String, destination: Route, enabled: Bool
+    ) {
+        self.init(
+            title: title, icon: icon, stat: stat, statLabel: statLabel, subtitle: subtitle,
+            destination: destination, enabled: enabled
+        ) { EmptyView() }
+    }
+}
+
+/// A whole card as a button: it dims a little while pressed, like the action buttons.
+private struct CardPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
