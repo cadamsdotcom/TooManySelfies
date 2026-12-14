@@ -34,17 +34,19 @@ final class AppModel {
     /// Undecided groups from before the cutoff: listed, but not offered for review.
     private(set) var beforeCutoffGroupCount = 0
     private(set) var reclaimableBytes: Int64 = 0
-    private(set) var duplicateReviewCount = 0
-    private(set) var keptDuplicateCount = 0
-    /// Duplicate sets not reviewed yet from before the cutoff: listed, but not offered for review.
-    private(set) var beforeCutoffDuplicateCount = 0
-    /// Copies that Remove Duplicates would newly mark for deletion, from the For Review sets.
-    /// What Home and the badge count.
+    // Duplicates. Every count of duplicates shown is a count of copies, all from
+    // `newlyRemoved(by:)`: the copies Remove Duplicates would put on the delete list.
+    /// Copies in the For Review sets: Home's headline and size, the badge, Remove N.
     private(set) var duplicatesToRemove = 0
-    /// The same for the sets from before the cutoff: what Remove Duplicates does once
-    /// nothing is For Review.
-    private(set) var olderDuplicatesToRemove = 0
     private(set) var duplicatesToRemoveBytes: Int64 = 0
+    /// Copies in the sets from before the cutoff: Home's "from before cutoff", and Remove N
+    /// once nothing is For Review.
+    private(set) var beforeCutoffDuplicatesToRemove = 0
+    /// Sets, not copies: what stepping through them counts ("N for review in total"), as
+    /// similar groups are counted.
+    private(set) var duplicateSetsForReview = 0
+    private(set) var duplicateSetsBeforeCutoff = 0
+    private(set) var keptDuplicateSets = 0
     private(set) var largeCount = 0
     private(set) var largeBytes: Int64 = 0
     private(set) var keptLargeCount = 0
@@ -660,8 +662,8 @@ final class AppModel {
     }
 
     func reviewCount(_ kind: GroupKind, ignoringCutoff: Bool = false) -> Int {
-        let beforeCutoff = kind == .duplicates ? beforeCutoffDuplicateCount : beforeCutoffGroupCount
-        let forReview = kind == .duplicates ? duplicateReviewCount : reviewGroupCount
+        let beforeCutoff = kind == .duplicates ? duplicateSetsBeforeCutoff : beforeCutoffGroupCount
+        let forReview = kind == .duplicates ? duplicateSetsForReview : reviewGroupCount
         return forReview + (ignoringCutoff ? beforeCutoff : 0)
     }
 
@@ -991,15 +993,14 @@ final class AppModel {
         }
 
         let duplicateReview = duplicateGroups.filter { needsReview($0) }
-        duplicateReviewCount = duplicateReview.count
-        keptDuplicateCount = duplicateGroups.filter { $0.status == .kept }.count
-        beforeCutoffDuplicateCount = duplicateGroups.filter { $0.status == .toReview && !needsReview($0) }.count
+        let duplicateOlder = duplicateGroups.filter { $0.status == .toReview && !needsReview($0) }
+        duplicateSetsForReview = duplicateReview.count
+        duplicateSetsBeforeCutoff = duplicateOlder.count
+        keptDuplicateSets = duplicateGroups.filter { $0.status == .kept }.count
         let removable = newlyRemoved(by: duplicateReview)
         duplicatesToRemove = removable.count
         duplicatesToRemoveBytes = removable.reduce(Int64(0)) { $0 + size($1) }
-        olderDuplicatesToRemove = newlyRemoved(
-            by: duplicateGroups.filter { $0.status == .toReview && !needsReview($0) }
-        ).count
+        beforeCutoffDuplicatesToRemove = newlyRemoved(by: duplicateOlder).count
 
         var count = 0
         var bytes: Int64 = 0
@@ -1037,7 +1038,7 @@ final class AppModel {
     }
 
     /// What the Remove Duplicates button does now: the For Review sets, or if none, the older ones.
-    var removableNow: Int { duplicatesToRemove > 0 ? duplicatesToRemove : olderDuplicatesToRemove }
+    var removableNow: Int { duplicatesToRemove > 0 ? duplicatesToRemove : beforeCutoffDuplicatesToRemove }
 
     // MARK: - App icon count
 

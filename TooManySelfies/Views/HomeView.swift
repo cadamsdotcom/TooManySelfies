@@ -14,8 +14,8 @@ struct HomeView: View {
                 similarCard
                 largeCard
                 // Only when there are duplicates: to remove, from before the cutoff, or kept.
-                if model.duplicatesToRemove > 0 || model.beforeCutoffDuplicateCount > 0
-                    || model.keptDuplicateCount > 0 { duplicatesCard }
+                if model.duplicatesToRemove > 0 || model.duplicateSetsBeforeCutoff > 0
+                    || model.keptDuplicateSets > 0 { duplicatesCard }
                 if model.cartCount > 0 { cartCard }
                 if model.authStatus == .limited {
                     Text("TooManySelfies only has access to some of your photos. Allow full access in Settings › Privacy & Security › Photos to scan everything.")
@@ -78,9 +78,10 @@ struct HomeView: View {
 
     private var duplicatesSubtitle: String {
         if model.duplicatesToRemove == 0 {
+            // Copies, like the headline and the Remove button: one count throughout.
             return nothingForReview(
-                kept: model.keptDuplicateCount,
-                other: model.beforeCutoffDuplicateCount, "from before cutoff"
+                kept: model.keptDuplicateSets,
+                other: model.beforeCutoffDuplicatesToRemove, "from before cutoff"
             )
         }
         return Format.plural(model.duplicatesToRemove, "duplicate item")
