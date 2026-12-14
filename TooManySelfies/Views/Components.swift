@@ -295,11 +295,12 @@ extension View {
     }
 }
 
-/// The end of a review queue.
-struct AllDone<Actions: View>: View {
+/// "That's everything!": the end of a review, and a list with nothing left in it. When
+/// something is on the delete list, it offers the way there.
+struct AllDone: View {
+    @Environment(AppModel.self) private var model
     /// A line under the title, when there's something to add.
     var detail: String? = nil
-    @ViewBuilder var actions: Actions
 
     var body: some View {
         VStack(spacing: 16) {
@@ -311,27 +312,6 @@ struct AllDone<Actions: View>: View {
             if let detail {
                 Text(detail).foregroundStyle(.secondary)
             }
-            actions
-        }
-        .multilineTextAlignment(.center)
-        .padding()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-/// A list with nothing left in it. When something is on the delete list, it offers the way
-/// there, as the all-done screen at the end of a review does.
-struct ListEmptyState: View {
-    @Environment(AppModel.self) private var model
-    let systemImage: String
-    var detail: String? = nil
-
-    var body: some View {
-        ContentUnavailableView {
-            Label("Nothing for review", systemImage: systemImage)
-        } description: {
-            if let detail { Text(detail) }
-        } actions: {
             if model.cartCount > 0 {
                 NavigationLink(value: Route.checkout) {
                     Text("Review & Delete \(Format.plural(model.cartCount, "item"))")
@@ -339,6 +319,9 @@ struct ListEmptyState: View {
                 .buttonStyle(.action(.destructive))
             }
         }
+        .multilineTextAlignment(.center)
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

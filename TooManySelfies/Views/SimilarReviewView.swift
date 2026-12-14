@@ -330,14 +330,7 @@ struct SimilarReviewView: View {
     // MARK: Caught up
 
     private var caughtUp: some View {
-        AllDone(detail: model.isScanning ? "More groups will appear as the scan continues." : nil) {
-            if model.cartCount > 0 {
-                NavigationLink(value: Route.checkout) {
-                    Text("Review & Delete \(Format.plural(model.cartCount, "item"))")
-                }
-                .buttonStyle(.action(.destructive))
-            }
-        }
+        AllDone(detail: model.isScanning ? "More groups will appear as the scan continues." : nil)
     }
 
     // MARK: Actions
@@ -690,13 +683,7 @@ struct SimilarListView: View {
             }
             .overlay {
                 if months.isEmpty && kept.isEmpty {
-                    ListEmptyState(
-                        systemImage: "square.on.square",
-                        // Empty because everything left is on the delete list, or nothing found yet.
-                        detail: all.contains { $0.status == .done }
-                            ? "Everything here is on the Review & Delete list."
-                            : emptyText
-                    )
+                    AllDone(detail: model.isScanning ? scanningText : nil)
                 }
             }
             // Pinned below the list, so it stays put while scrolling.
@@ -760,11 +747,8 @@ struct SimilarListView: View {
         }
     }
 
-    private var emptyText: String {
-        if model.isScanning {
-            return kind == .duplicates ? "Duplicates will appear as the scan finds them." : "Groups will appear as the scan finds them."
-        }
-        return kind == .duplicates ? "No duplicates found." : "No similar photos found."
+    private var scanningText: String {
+        kind == .duplicates ? "Duplicates will appear as the scan finds them." : "Groups will appear as the scan finds them."
     }
 
     /// Groups split by month, keeping their order (newest first).

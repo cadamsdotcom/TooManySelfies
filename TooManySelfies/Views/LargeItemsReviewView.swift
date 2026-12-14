@@ -47,14 +47,7 @@ struct LargeItemsReviewView: View {
                     .padding(.bottom, 8)
                 }
             } else if loaded {
-                AllDone {
-                    if model.cartCount > 0 {
-                        NavigationLink(value: Route.checkout) {
-                            Text("Review & Delete \(Format.plural(model.cartCount, "item"))")
-                        }
-                        .buttonStyle(.action(.destructive))
-                    }
-                }
+                AllDone()
             } else {
                 // Must always have content: `.onAppear` on a `Group` is applied to its
                 // children, so with nothing inside it would never fire and the queue
@@ -190,7 +183,7 @@ struct LargeItemsListView: View {
         .listStyle(.plain)
         .overlay {
             if items.isEmpty && smaller.isEmpty && kept.isEmpty {
-                ListEmptyState(systemImage: "externaldrive")
+                AllDone()
             }
         }
         // Pinned below the list, so it stays put while scrolling.
