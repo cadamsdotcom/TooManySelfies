@@ -478,7 +478,7 @@ private struct Card<Content: View>: View {
                 Text(part)
             }
         }
-        .font(.subheadline.weight(.semibold))
+        .font(.subheadline)
         .foregroundStyle(.primary)
         .monospacedDigit()
         .multilineTextAlignment(.center)
