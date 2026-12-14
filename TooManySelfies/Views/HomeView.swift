@@ -256,6 +256,11 @@ struct HomeView: View {
             // Its red button is the colour here.
             twoTone: false
         ) {
+            Text("Items go to Recently Deleted and can be recovered for 30 days.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             DeleteStripe()
         }
     }
@@ -679,7 +684,7 @@ extension Card where Content == EmptyView {
     }
 }
 
-/// "Review & Delete" and what that means, in a red stripe across the bottom of the card:
+/// "Review & Delete" in a red stripe across the bottom of the card:
 /// full width, out to the card's edges, so the card's own corners round its bottom ones.
 /// Part of the card's link, not a button of its own. Dimmed like a button when disabled.
 private struct DeleteStripe: View {
@@ -689,17 +694,10 @@ private struct DeleteStripe: View {
     private let bottomPadding: CGFloat = 14
 
     var body: some View {
-        VStack(spacing: 4) {
-            Text("Review & Delete")
-                .font(.body.weight(.semibold))
-            Text("Items go to Recently Deleted and can be recovered for 30 days.")
-                .font(.caption)
-                .opacity(0.85)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .foregroundStyle(.white)
-        .multilineTextAlignment(.center)
-        .padding(.vertical, 12)
+        Text("Review & Delete")
+            .font(.body.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.vertical, 14)
         .padding(.horizontal, sidePadding)
         .frame(maxWidth: .infinity)
         .background(Color.red)
