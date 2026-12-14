@@ -701,7 +701,7 @@ struct SimilarListView: View {
             .safeAreaInset(edge: .bottom) {
                 HStack(spacing: 12) {
                     NavigationLink(value: Route.review(kind, start: nil)) {
-                        Text("Review Many").frame(maxWidth: .infinity, maxHeight: .infinity)
+                        Text("Review Many").frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.action)
                     // With nothing For Review, it runs on the groups from before the cutoff.
@@ -712,18 +712,15 @@ struct SimilarListView: View {
                         Button {
                             confirmRemove = true
                         } label: {
-                            // Wraps rather than shrinking out of sight: "Remove 1,123 Duplicates".
-                            Text("Remove \(Format.plural(model.removableNow, "Duplicate"))")
-                                .lineLimit(2)
-                                .multilineTextAlignment(.center)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            // Short enough for one line beside Review Many; the
+                            // confirmation says what they are.
+                            Text("Remove All \(Format.number(model.removableNow))")
+                                .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.action(.destructive))
                         .disabled(model.removableNow == 0)
                     }
                 }
-                // Both buttons as tall as the taller, when one wraps.
-                .fixedSize(horizontal: false, vertical: true)
                 .padding()
                 .background(.bar)
             }
