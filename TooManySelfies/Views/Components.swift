@@ -319,6 +319,29 @@ struct AllDone<Actions: View>: View {
     }
 }
 
+/// A list with nothing left in it. When something is on the delete list, it offers the way
+/// there, as the all-done screen at the end of a review does.
+struct ListEmptyState: View {
+    @Environment(AppModel.self) private var model
+    let systemImage: String
+    var detail: String? = nil
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("Nothing for review", systemImage: systemImage)
+        } description: {
+            if let detail { Text(detail) }
+        } actions: {
+            if model.cartCount > 0 {
+                NavigationLink(value: Route.checkout) {
+                    Text("Review & Delete \(Format.plural(model.cartCount, "item"))")
+                }
+                .buttonStyle(.action(.destructive))
+            }
+        }
+    }
+}
+
 struct Badge: View {
     let text: String
     let systemImage: String

@@ -690,10 +690,12 @@ struct SimilarListView: View {
             }
             .overlay {
                 if months.isEmpty && kept.isEmpty {
-                    ContentUnavailableView(
-                        "Nothing for review",
+                    ListEmptyState(
                         systemImage: "square.on.square",
-                        description: Text(emptyText)
+                        // Empty because everything left is on the delete list, or nothing found yet.
+                        detail: all.contains { $0.status == .done }
+                            ? "Everything here is on the Review & Delete list."
+                            : emptyText
                     )
                 }
             }
@@ -714,7 +716,7 @@ struct SimilarListView: View {
                         } label: {
                             // Short enough for one line beside Review Many; the
                             // confirmation says what they are.
-                            Text("Remove All \(Format.number(model.removableNow))")
+                            Text(model.removableNow > 0 ? "Remove All \(Format.number(model.removableNow))" : "Remove All")
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.action(.destructive))
