@@ -250,17 +250,13 @@ struct HomeView: View {
             // Not "up to": this is what's on the list, not an estimate of what could be.
             statLabel: "Frees",
             subtitle: "\(Format.plural(model.cartCount, "item")) ready for final review",
-            // Only shown when it has items.
-            hasItems: true,
             destination: .checkout,
             enabled: model.libraryLoaded,
             action: "Review & Delete",
             // Its red button is the colour here.
             twoTone: false
         ) {
-            ActionFace(kind: .destructive) {
-                Text("Review & Delete").frame(maxWidth: .infinity)
-            }
+            DeleteStripe()
             Text("Items go to Recently Deleted and can be recovered for 30 days.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -684,6 +680,24 @@ extension Card where Content == EmptyView {
             title: title, icon: icon, stat: stat, statLabel: statLabel, subtitle: subtitle, hasItems: hasItems,
             destination: destination, enabled: enabled
         ) { EmptyView() }
+    }
+}
+
+/// "Review & Delete" in a red stripe across the full width of the card, square-cornered.
+/// Part of the card's link, not a button of its own. Dimmed like a button when disabled.
+private struct DeleteStripe: View {
+    @Environment(\.isEnabled) private var isEnabled
+    /// The card's side padding, which the stripe reaches past to its edges.
+    private let cardPadding: CGFloat = 18
+
+    var body: some View {
+        Text("Review & Delete")
+            .font(.body.weight(.semibold))
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background(Color.red)
+            .opacity(isEnabled ? 1 : 0.4)
+            .padding(.horizontal, -cardPadding)
     }
 }
 
