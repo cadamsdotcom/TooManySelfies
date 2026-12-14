@@ -257,10 +257,6 @@ struct HomeView: View {
             twoTone: false
         ) {
             DeleteStripe()
-            Text("Items go to Recently Deleted and can be recovered for 30 days.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -683,21 +679,33 @@ extension Card where Content == EmptyView {
     }
 }
 
-/// "Review & Delete" in a red stripe across the full width of the card, square-cornered.
+/// "Review & Delete" and what that means, in a red stripe across the bottom of the card:
+/// full width, out to the card's edges, so the card's own corners round its bottom ones.
 /// Part of the card's link, not a button of its own. Dimmed like a button when disabled.
 private struct DeleteStripe: View {
     @Environment(\.isEnabled) private var isEnabled
-    /// The card's side padding, which the stripe reaches past to its edges.
-    private let cardPadding: CGFloat = 18
+    /// The padding around the card's bottom half, which the stripe reaches past.
+    private let sidePadding: CGFloat = 18
+    private let bottomPadding: CGFloat = 14
 
     var body: some View {
-        Text("Review & Delete")
-            .font(.body.weight(.semibold))
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, minHeight: 50)
-            .background(Color.red)
-            .opacity(isEnabled ? 1 : 0.4)
-            .padding(.horizontal, -cardPadding)
+        VStack(spacing: 4) {
+            Text("Review & Delete")
+                .font(.body.weight(.semibold))
+            Text("Items go to Recently Deleted and can be recovered for 30 days.")
+                .font(.caption)
+                .opacity(0.85)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(.white)
+        .multilineTextAlignment(.center)
+        .padding(.vertical, 12)
+        .padding(.horizontal, sidePadding)
+        .frame(maxWidth: .infinity)
+        .background(Color.red)
+        .opacity(isEnabled ? 1 : 0.4)
+        .padding(.horizontal, -sidePadding)
+        .padding(.bottom, -bottomPadding)
     }
 }
 
