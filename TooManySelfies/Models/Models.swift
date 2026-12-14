@@ -111,8 +111,8 @@ struct AppState: Codable {
     /// Set on first launch.
     var reviewCutoff: Date?
     /// Items smaller than this aren't offered for review as large items.
-    /// Decimal units, the way sizes are shown, so the setting reads "1 GB".
-    var largeMinBytes: Int64 = 1_000_000_000
+    /// Decimal units, the way sizes are shown, so the setting reads "500 MB".
+    var largeMinBytes: Int64 = 500_000_000
     /// Onboarding: the introduction has been read and the settings accepted.
     var introDone: Bool = false
     /// Onboarding: the library has been read and measured once.
