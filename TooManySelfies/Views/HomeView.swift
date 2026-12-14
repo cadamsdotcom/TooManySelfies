@@ -16,6 +16,15 @@ struct HomeView: View {
                 // Only when there are duplicates: to remove, or kept.
                 if model.duplicatesToRemove > 0 || model.keptDuplicateSets > 0 { duplicatesCard }
                 if model.cartCount > 0 { cartCard }
+                // Below all the cards: what deleting means, while there's something to delete.
+                if model.cartCount > 0 {
+                    Text("Items go to Recently Deleted and can be recovered for 30 days.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal)
+                }
                 if model.authStatus == .limited {
                     Text("TooManySelfies only has access to some of your photos. Allow full access in Settings › Privacy & Security › Photos to scan everything.")
                         .font(.footnote)
@@ -249,19 +258,13 @@ struct HomeView: View {
             stat: model.cartSizeLoading ? .loading : .value(model.cartSizeText),
             // Not "up to": this is what's on the list, not an estimate of what could be.
             statLabel: "Frees",
-            subtitle: "Items go to Recently Deleted and can be recovered for 30 days.",
-            smallSubtitle: true,
+            subtitle: "\(Format.plural(model.cartCount, "item")) ready for final review",
             destination: .checkout,
             enabled: model.libraryLoaded,
             action: "Review & Delete",
-            spokenSummary: "\(Format.plural(model.cartCount, "item")) ready for final review",
-            // Its red button is the colour here.
+            // Its red stripe is the colour here.
             twoTone: false
         ) {
-            Text("\(Format.plural(model.cartCount, "item")) ready for final review")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
             DeleteStripe()
         }
     }
@@ -329,8 +332,6 @@ private struct Card<Content: View>: View {
     /// There's something to review: the subtitle stands out, semibold and in the primary
     /// colour. Otherwise ("Nothing for review…") it's regular and grey.
     var hasItems = false
-    /// A note rather than a summary: the subtitle in caption size.
-    var smallSubtitle = false
     /// Where a tap anywhere on the card goes.
     let destination: Route
     /// Off: the card can't be tapped (its chevron goes), but still says what it holds.
@@ -338,8 +339,6 @@ private struct Card<Content: View>: View {
     /// What the card does, when that isn't just its title: VoiceOver reads it as the
     /// button's name, and Voice Control answers to it as well as to the title.
     var action: String? = nil
-    /// What VoiceOver reads with the size, when that isn't the subtitle.
-    var spokenSummary: String? = nil
     /// The bottom half in coral. Off: the whole card on its own colour.
     var twoTone = true
     @ViewBuilder var content: Content
@@ -370,11 +369,10 @@ private struct Card<Content: View>: View {
 
     /// "1 item ready for final review, frees 2.5 MB".
     private var spokenValue: String {
-        let summary = spokenSummary ?? subtitle
         switch stat {
-        case .none: return summary
-        case .loading: return "\(summary), \(statLabel.lowercased()) calculating"
-        case .value(let value): return "\(summary), \(statLabel.lowercased()) \(value)"
+        case .none: subtitle
+        case .loading: "\(subtitle), \(statLabel.lowercased()) calculating"
+        case .value(let value): "\(subtitle), \(statLabel.lowercased()) \(value)"
         }
     }
 
@@ -490,7 +488,7 @@ private struct Card<Content: View>: View {
                 Text(part)
             }
         }
-        .font((smallSubtitle ? Font.caption : .subheadline).weight(hasItems ? .semibold : .regular))
+        .font(.subheadline.weight(hasItems ? .semibold : .regular))
         .foregroundStyle(hasItems ? .primary : .secondary)
         .monospacedDigit()
         .multilineTextAlignment(.center)
