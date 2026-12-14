@@ -606,7 +606,7 @@ struct SimilarListView: View {
         let reviewMonths = byMonth(review)
         let olderMonths = byMonth(older)
         let months = reviewMonths + olderMonths
-        let cutoff = model.state.similarCutoff
+        let cutoff = model.state.reviewCutoff
         ScrollViewReader { proxy in
             List {
                 if !kept.isEmpty {

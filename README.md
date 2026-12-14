@@ -11,8 +11,8 @@ A personal iPhone app for cleaning up the photo library:
 
 On first launch it explains itself, shows the two settings that decide what you're asked to review, and reads your library before Home appears:
 
-- **Review from** (default: 7 days before first launch): similar groups and duplicate sets older than this are listed under "Before cutoff" instead of "For Review".
-- **Minimum size** (default: 1 GB): smaller items are listed under "Below size cutoff" instead of "For Review".
+- **Review from** (default: 7 days before first launch): similar groups and duplicate sets older than this are listed under "Before cutoff".
+- **Minimum size** (default: 1 GB): smaller items are listed under "Below size cutoff".
 
 Both can be changed later under **☰ › Settings**. Items past either cutoff can still be opened from the lists and decided one at a time.
 - **Checkout**: everything you mark goes into a cart. You review it, then delete it in one batch. iOS confirms the deletion, and the items stay recoverable in Recently Deleted for 30 days.

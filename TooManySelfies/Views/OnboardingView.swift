@@ -24,7 +24,7 @@ struct OnboardingIntroView: View {
                     .foregroundStyle(.secondary)
                 OnboardingPoint(
                     "square.on.square",
-                    "Similar photos and duplicates since \((model.state.similarCutoff ?? Date()).formatted(date: .abbreviated, time: .omitted))"
+                    "Similar photos and duplicates since \((model.state.reviewCutoff ?? Date()).formatted(date: .abbreviated, time: .omitted))"
                 )
                 OnboardingPoint("externaldrive", "Items of \(Format.bytes(model.state.largeMinBytes)) or more")
             }
@@ -230,24 +230,24 @@ struct CutoffSettings: View {
                 DatePicker(
                     "Review from",
                     selection: Binding(
-                        get: { model.state.similarCutoff ?? Date() },
-                        set: { model.setSimilarCutoff($0) }
+                        get: { model.state.reviewCutoff ?? Date() },
+                        set: { model.setReviewCutoff($0) }
                     ),
                     in: ...Date(),
                     displayedComponents: .date
                 )
                 // Borderless, so a tap on it isn't taken as a tap on the whole row.
                 Button("Reset to Today", systemImage: "arrow.counterclockwise") {
-                    model.setSimilarCutoff(Date())
+                    model.setReviewCutoff(Date())
                 }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
-                    .disabled(model.state.similarCutoff == Calendar.current.startOfDay(for: Date()))
+                    .disabled(model.state.reviewCutoff == Calendar.current.startOfDay(for: Date()))
             }
         } header: {
             Text("Similar Photos & Duplicates")
         } footer: {
-            Text("Defaults to 7 days ago. Similar photos and duplicates taken before this date are listed under “Before cutoff” instead of “For Review”.")
+            Text("Defaults to 7 days ago. Similar photos and duplicates taken before this date are listed under “Before cutoff”.")
         }
 
         Section {
@@ -281,7 +281,7 @@ struct CutoffSettings: View {
         } header: {
             Text("Large Items")
         } footer: {
-            Text("Smaller items are listed under “Below size cutoff” instead of “For Review”.")
+            Text("Smaller items are listed under “Below size cutoff”.")
         }
     }
 }

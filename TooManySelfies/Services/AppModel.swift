@@ -96,12 +96,12 @@ final class AppModel {
     /// The first launch's default: review similar photos and duplicates from the last 7 days.
     /// A fixed date, so it doesn't creep forward and hide groups left for later.
     private func setDefaultCutoffIfNeeded() {
-        guard state.similarCutoff == nil else { return }
-        updateState { $0.similarCutoff = Self.defaultSimilarCutoff() }
+        guard state.reviewCutoff == nil else { return }
+        updateState { $0.reviewCutoff = Self.defaultReviewCutoff() }
     }
 
     /// 7 days before today, at the start of the day.
-    static func defaultSimilarCutoff() -> Date {
+    static func defaultReviewCutoff() -> Date {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())
         return calendar.date(byAdding: .day, value: -7, to: today) ?? today
@@ -247,8 +247,8 @@ final class AppModel {
     }
 
     /// Similar groups and duplicate sets older than this day stop being offered for review.
-    func setSimilarCutoff(_ date: Date) {
-        updateState { $0.similarCutoff = Calendar.current.startOfDay(for: date) }
+    func setReviewCutoff(_ date: Date) {
+        updateState { $0.reviewCutoff = Calendar.current.startOfDay(for: date) }
         refreshSummaries()
     }
 
@@ -634,7 +634,7 @@ final class AppModel {
 
     /// Not reviewed yet, and recent enough to be offered for review.
     func needsReview(_ group: PhotoGroup) -> Bool {
-        group.status == .toReview && group.date >= (state.similarCutoff ?? .distantPast)
+        group.status == .toReview && group.date >= (state.reviewCutoff ?? .distantPast)
     }
 
     /// Next group to review, newest first. Kept groups and ones before the cutoff aren't offered.

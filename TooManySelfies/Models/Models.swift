@@ -109,7 +109,7 @@ struct AppState: Codable {
     var lastFullScan: Date?
     /// Similar groups and duplicate sets older than this aren't offered for review.
     /// Set on first launch.
-    var similarCutoff: Date?
+    var reviewCutoff: Date?
     /// Items smaller than this aren't offered for review as large items.
     /// Decimal units, the way sizes are shown, so the setting reads "1 GB".
     var largeMinBytes: Int64 = 1_000_000_000
@@ -183,7 +183,7 @@ extension AppState {
         similarityPercent = try c.decodeIfPresent(Double.self, forKey: .similarityPercent) ?? d.similarityPercent
         timeWindow = try c.decodeIfPresent(Double.self, forKey: .timeWindow) ?? d.timeWindow
         lastFullScan = try c.decodeIfPresent(Date.self, forKey: .lastFullScan)
-        similarCutoff = try c.decodeIfPresent(Date.self, forKey: .similarCutoff)
+        reviewCutoff = try c.decodeIfPresent(Date.self, forKey: .reviewCutoff)
         largeMinBytes = try c.decodeIfPresent(Int64.self, forKey: .largeMinBytes) ?? d.largeMinBytes
         introDone = try c.decodeIfPresent(Bool.self, forKey: .introDone) ?? d.introDone
         firstReadDone = try c.decodeIfPresent(Bool.self, forKey: .firstReadDone) ?? d.firstReadDone
