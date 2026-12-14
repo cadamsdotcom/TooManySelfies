@@ -260,6 +260,8 @@ struct LargeItemsListView: View {
 /// so mobile data is never used without asking.
 struct VideoPreview: View {
     let asset: PHAsset
+    /// In a pager: whether this is the page on screen. Playback pauses when it isn't.
+    var isCurrent = true
     @State private var video = VideoScrubber()
 
     var body: some View {
@@ -308,6 +310,9 @@ struct VideoPreview: View {
             await video.load(asset, allowNetwork: false)
         }
         .onDisappear { video.pause() }
+        .onChange(of: isCurrent) { _, current in
+            if !current { video.pause() }
+        }
     }
 
     private var playIcon: some View {

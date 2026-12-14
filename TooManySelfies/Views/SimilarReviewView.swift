@@ -81,7 +81,14 @@ struct SimilarReviewView: View {
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: 0) {
                         ForEach(Array(pages.enumerated()), id: \.element) { position, id in
-                            if let asset = model.asset(id) {
+                            if let asset = model.asset(id), asset.mediaType == .video {
+                                // A video copy: tap plays it. Keep or delete with the pill
+                                // below, the thumbnails, or a long press there.
+                                VideoPreview(asset: asset, isCurrent: id == current)
+                                    // Clear of the Keep/Delete pill over the bottom of the pager.
+                                    .padding(.bottom, 56)
+                                    .containerRelativeFrame([.horizontal, .vertical])
+                            } else if let asset = model.asset(id) {
                                 ZoomablePhoto(
                                     asset: asset,
                                     onTap: { toggle(id) },
