@@ -340,7 +340,7 @@ private struct Card<Content: View>: View {
     /// The name and the size are set the same, so they read as one line.
     private static var figureFont: Font { .title3.weight(.semibold) }
     private let iconGap: CGFloat = 12
-    /// The card's corners, and its subtitle box's.
+    /// The card's corners.
     private static var cornerRadius: CGFloat { 16 }
 
     /// The whole card is one button to assistive tech: a button drawn inside it is part of
@@ -373,43 +373,55 @@ private struct Card<Content: View>: View {
             .accessibilityHidden(true)
     }
 
+    /// Two-tone: the name and size on the card's own colour, and the bottom (the subtitle,
+    /// and anything in `content`) on a dimmed coral, edge to edge.
     private var face: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            VStack(alignment: .leading, spacing: 16) {
-                if typeSize.isAccessibilitySize {
-                    // No room for the size across from the name: it goes underneath.
-                    HStack(alignment: .firstTextBaseline, spacing: iconGap) {
-                        iconView
-                        titleText
-                        if showsChevron {
-                            Spacer(minLength: 4)
-                            chevron
-                        }
-                    }
-                    subtitleText
-                    statBlock(alignment: .leading)
-                        .padding(.leading, iconWidth + iconGap)
-                        .padding(.top, 6)
-                } else {
-                    // The name and the size share a baseline; the size's label rides above it.
-                    HStack(alignment: .lastTextBaseline, spacing: iconGap) {
-                        iconView
-                        titleText
-                        Spacer(minLength: 4)
-                        statBlock(alignment: .trailing)
-                            .fixedSize()
-                            .layoutPriority(1)
-                        if showsChevron { chevron }
-                    }
-                    subtitleText
-                }
+        VStack(spacing: 0) {
+            top
+                .padding(18)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(spacing: 16) {
+                subtitleText
+                content
             }
-            content
+            .padding(.horizontal, 18)
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity)
+            .background(Theme.coral.opacity(0.3))
         }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Self.cornerRadius))
+        .background(Color(uiColor: .secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius))
         .contentShape(RoundedRectangle(cornerRadius: Self.cornerRadius))
+    }
+
+    @ViewBuilder
+    private var top: some View {
+        if typeSize.isAccessibilitySize {
+            // No room for the size across from the name: it goes underneath.
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: iconGap) {
+                    iconView
+                    titleText
+                    if showsChevron {
+                        Spacer(minLength: 4)
+                        chevron
+                    }
+                }
+                statBlock(alignment: .leading)
+                    .padding(.leading, iconWidth + iconGap)
+            }
+        } else {
+            // The name and the size share a baseline; the size's label rides above it.
+            HStack(alignment: .lastTextBaseline, spacing: iconGap) {
+                iconView
+                titleText
+                Spacer(minLength: 4)
+                statBlock(alignment: .trailing)
+                    .fixedSize()
+                    .layoutPriority(1)
+                if showsChevron { chevron }
+            }
+        }
     }
 
     /// Shaped like an app icon. A picture's baseline is its bottom edge, which would sit it on
@@ -455,8 +467,7 @@ private struct Card<Content: View>: View {
     }
 
     /// A row of its own under the icon, name and size, centred across the card.
-    /// Each part (joined by `subtitlePartSeparator`) centred on a line of its own, in a box
-    /// with the card's own corner radius: one part or several, it looks the same.
+    /// Each part (joined by `subtitlePartSeparator`) centred on a line of its own.
     private var subtitleText: some View {
         VStack(spacing: 2) {
             ForEach(Array(subtitle.components(separatedBy: subtitlePartSeparator).enumerated()), id: \.offset) { _, part in
@@ -467,12 +478,7 @@ private struct Card<Content: View>: View {
         .foregroundStyle(.primary)
         .monospacedDigit()
         .multilineTextAlignment(.center)
-        .padding(.vertical, 10)
-        .padding(.horizontal, 12)
         .frame(maxWidth: .infinity)
-        // The app icon's coral, toned down: bright enough to read as part of the button
-        // the card is, soft enough to sit behind its text.
-        .background(Theme.coral.opacity(0.45), in: RoundedRectangle(cornerRadius: Self.cornerRadius))
     }
 
     /// The label is set apart by size, case and spacing rather than a colour of its own.
