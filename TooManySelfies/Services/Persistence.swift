@@ -1,9 +1,9 @@
 import Foundation
 
-/// Tiny file-based persistence: three binary plists in Application Support.
+/// Tiny file-based persistence: a few binary plists in Application Support.
 enum Persistence {
     enum File: String, CaseIterable {
-        case state, records, sizes
+        case state, records, sizes, copies
     }
 
     static var directory: URL {

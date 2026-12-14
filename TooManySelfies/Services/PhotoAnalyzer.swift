@@ -10,8 +10,6 @@ struct PhotoAnalysis {
     var sharpness: Float
     var aesthetics: Float?
     var isUtility: Bool
-    /// A tiny upright grayscale copy, for telling copies of a photo apart from look-alikes.
-    var pixels: [UInt8]?
 }
 
 enum AnalysisOutcome {
@@ -150,8 +148,7 @@ enum PhotoAnalyzer {
             eyesClosed: closed,
             sharpness: sharpness(of: cgImage),
             aesthetics: nil,
-            isUtility: false,
-            pixels: thumbnail(of: cgImage, orientation: orientation)
+            isUtility: false
         )
     }
 
@@ -260,62 +257,5 @@ enum PhotoAnalyzer {
         guard n > 0 else { return 0 }
         let mean = sum / n
         return Float(sumSquares / n - mean * mean)
-    }
-
-    // MARK: - Pixels
-
-    /// Side of the grayscale copy compared to find duplicates.
-    static let thumbnailSide = 32
-
-    /// A `thumbnailSide`² grayscale copy, turned upright. Squashed to a square, so copies
-    /// at different resolutions still line up pixel for pixel.
-    static func thumbnail(of image: CGImage, orientation: CGImagePropertyOrientation) -> [UInt8]? {
-        let n = thumbnailSide
-        var stored = [UInt8](repeating: 0, count: n * n)
-        let drew = stored.withUnsafeMutableBytes { buffer -> Bool in
-            guard let context = CGContext(
-                data: buffer.baseAddress,
-                width: n,
-                height: n,
-                bitsPerComponent: 8,
-                bytesPerRow: n,
-                space: CGColorSpaceCreateDeviceGray(),
-                bitmapInfo: CGImageAlphaInfo.none.rawValue
-            ) else { return false }
-            context.interpolationQuality = .medium
-            context.draw(image, in: CGRect(x: 0, y: 0, width: n, height: n))
-            return true
-        }
-        guard drew else { return nil }
-
-        // Turn the stored rows upright. Each case follows the EXIF meaning of the
-        // orientation: which side of the picture the stored first row and column are.
-        var upright = stored
-        for r in 0..<n {
-            for c in 0..<n {
-                let (row, col): (Int, Int)
-                switch orientation {
-                case .up: (row, col) = (r, c)
-                case .upMirrored: (row, col) = (r, n - 1 - c)
-                case .down: (row, col) = (n - 1 - r, n - 1 - c)
-                case .downMirrored: (row, col) = (n - 1 - r, c)
-                case .leftMirrored: (row, col) = (c, r)
-                case .right: (row, col) = (n - 1 - c, r)
-                case .rightMirrored: (row, col) = (n - 1 - c, n - 1 - r)
-                case .left: (row, col) = (c, n - 1 - r)
-                @unknown default: (row, col) = (r, c)
-                }
-                upright[r * n + c] = stored[row * n + col]
-            }
-        }
-        return upright
-    }
-
-    /// Mean absolute difference of two thumbnails: 0 (identical) ... 1.
-    static func pixelDifference(_ a: [UInt8], _ b: [UInt8]) -> Float {
-        guard a.count == b.count, !a.isEmpty else { return 99 }
-        var sum = 0
-        for i in a.indices { sum += abs(Int(a[i]) - Int(b[i])) }
-        return Float(sum) / Float(a.count * 255)
     }
 }

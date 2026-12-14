@@ -51,23 +51,22 @@ final class AppModel {
 
     // iCloud downloads
     private(set) var iCloudOnlyCount = 0
+    /// Possible copies that can't be checked until an original is downloaded.
+    private(set) var copiesInICloud = 0
     private(set) var download: DownloadStatus?
     /// How many photos the last finished download couldn't fetch. They stay "only in iCloud".
     private(set) var downloadFailedCount = 0
 
     /// Scores this close count as a tie for Best (the explainer shows them as equal).
     nonisolated static let bestTieTolerance: Float = 0.01
-    /// Mean difference (0...1) of two photos' tiny grayscale copies at or under which they
-    /// might be copies, about 2.5 of 255 grey levels: candidates for the full-resolution check.
-    nonisolated static let duplicateSketchThreshold: Float = 0.01
-    /// Copies keep their capture date. Look-alikes taken further apart than this aren't copies.
-    nonisolated static let duplicateWindow: Double = 1
 
     // MARK: Unobserved storage
 
     @ObservationIgnored private(set) var index = LibraryIndex.empty
     @ObservationIgnored private var records: [String: PhotoRecord]
     @ObservationIgnored private var sizes: [String: Int64]
+    /// Every pair of possible copies checked so far, by `DuplicateFinder.key`.
+    @ObservationIgnored private var copies: [String: CopyCheck]
     @ObservationIgnored private var scanTask: Task<Void, Never>?
     @ObservationIgnored private var scanGeneration = 0
     /// The running scan was started by iOS while the app was off screen.
@@ -85,6 +84,7 @@ final class AppModel {
         state = Persistence.load(AppState.self, file: .state) ?? AppState()
         records = Persistence.load([String: PhotoRecord].self, file: .records) ?? [:]
         sizes = Persistence.load([String: Int64].self, file: .sizes) ?? [:]
+        copies = Persistence.load([String: CopyCheck].self, file: .copies) ?? [:]
         toDelete = Self.deletions(in: state)
         setDefaultCutoffIfNeeded()
     }
@@ -210,7 +210,9 @@ final class AppModel {
         stopScan()
         stopICloudDownload()
         records = [:]
+        copies = [:]
         markDirty(.records)
+        markDirty(.copies)
         regroup()
         startScan()
     }
@@ -220,6 +222,7 @@ final class AppModel {
         stopICloudDownload()
         records = [:]
         sizes = [:]
+        copies = [:]
         // The app icon's count is a choice about the app, not about this library: it stays.
         var fresh = AppState()
         fresh.badgeAsked = state.badgeAsked
@@ -314,9 +317,13 @@ final class AppModel {
             refreshSummaries()
         }
 
-        // 3. Analyze bursts, newest first.
+        // 3. Find copies: from capture times and sizes, so it needs none of the analysis.
+        await findCopies()
+        if Task.isCancelled { return }
+
+        // 4. Analyze bursts, newest first.
         let totalPhotos = index.bursts.reduce(0) { $0 + $1.count }
-        let snapshot = grouper(.similar)
+        let snapshot = grouper()
         let pending: [[String]] = await Task.detached(priority: .userInitiated) {
             Array(snapshot.index.bursts.filter { !snapshot.isAnalyzed($0) }.reversed())
         }.value
@@ -357,8 +364,7 @@ final class AppModel {
                 outcomes.append(Array(results[offset..<(offset + burst.count)]))
                 offset += burst.count
             }
-            await store(batch, outcomes)
-            if Task.isCancelled { return }
+            store(batch, outcomes)
 
             processed += batchCount
             scan.done += batchCount
@@ -388,61 +394,21 @@ final class AppModel {
     /// How many earlier photos in a burst each photo is compared with.
     static let neighborCount = 10
 
-    /// Saves the analysis of some bursts, once their possible copies have been checked.
-    /// Cancelled part way, nothing is saved: the bursts are analyzed again next time.
-    private func store(_ bursts: [[String]], _ outcomes: [[AnalysisOutcome]]) async {
-        var new: [String: PhotoRecord] = [:]
+    /// Saves the analysis of some bursts.
+    private func store(_ bursts: [[String]], _ outcomes: [[AnalysisOutcome]]) {
         for (burst, results) in zip(bursts, outcomes) {
-            new.merge(makeRecords(burst, results)) { $1 }
+            records.merge(makeRecords(burst, results)) { $1 }
         }
-        await confirmCopies(&new, in: bursts)
-        if Task.isCancelled { return }
-        records.merge(new) { $1 }
         markDirty(.records)
-    }
-
-    /// Duplicates, second pass. The first pass, the tiny grayscale copies, is only good for
-    /// finding candidates: look-alikes taken in the same second can match there too. So each
-    /// candidate pair (sketches within `duplicateSketchThreshold`, taken within
-    /// `duplicateWindow`, the same size) is compared pixel for pixel at full resolution.
-    /// Afterwards a pixel difference is 0 only for a confirmed copy; a candidate that isn't
-    /// one gets 1.
-    private func confirmCopies(_ new: inout [String: PhotoRecord], in bursts: [[String]]) async {
-        var pairs: [(id: String, k: Int, a: PHAsset, b: PHAsset)] = []
-        for burst in bursts {
-            for (i, id) in burst.enumerated() {
-                guard let record = new[id] else { continue }
-                for (k, difference) in record.pixelNeighbors.enumerated()
-                where difference <= Self.duplicateSketchThreshold {
-                    let other = burst[i - 1 - k]
-                    if let a = index.assets[id], let b = index.assets[other],
-                       let dateA = index.info[id]?.date, let dateB = index.info[other]?.date,
-                       abs(dateA.timeIntervalSince(dateB)) <= Self.duplicateWindow,
-                       a.pixelWidth == b.pixelWidth, a.pixelHeight == b.pixelHeight {
-                        pairs.append((id, k, a, b))
-                    } else {
-                        new[id]?.pixelNeighbors[k] = 1
-                    }
-                }
-            }
-        }
-        // One pair at a time: two full-size images are a lot of memory.
-        for pair in pairs {
-            if Task.isCancelled { return }
-            let same = await ImageLoader.identicalPixels(pair.a, pair.b)
-            new[pair.id]?.pixelNeighbors[pair.k] = same ? 0 : 1
-        }
     }
 
     private func makeRecords(_ burst: [String], _ outcomes: [AnalysisOutcome]) -> [String: PhotoRecord] {
         var result: [String: PhotoRecord] = [:]
         let prints = outcomes.map { $0.analysis?.featurePrint }
-        let pixels = outcomes.map { $0.analysis?.pixels }
         for (i, id) in burst.enumerated() {
             let outcome = outcomes[i]
             let a = outcome.analysis
             var neighbors: [Float] = []
-            var pixelNeighbors: [Float] = []
             for k in 0..<min(Self.neighborCount, i) {
                 let j = i - 1 - k
                 if let mine = prints[i], let theirs = prints[j] {
@@ -450,18 +416,12 @@ final class AppModel {
                 } else {
                     neighbors.append(99)
                 }
-                if let mine = pixels[i], let theirs = pixels[j] {
-                    pixelNeighbors.append(PhotoAnalyzer.pixelDifference(mine, theirs))
-                } else {
-                    pixelNeighbors.append(99)
-                }
             }
             var needsICloud = false
             if case .needsICloud = outcome { needsICloud = true }
             result[id] = PhotoRecord(
                 previousID: i == 0 ? nil : burst[i - 1],
                 neighbors: neighbors,
-                pixelNeighbors: pixelNeighbors,
                 faceQuality: a?.faceQuality,
                 eyesClosed: a?.eyesClosed ?? false,
                 sharpness: a?.sharpness ?? 0,
@@ -523,6 +483,88 @@ final class AppModel {
         }
     }
 
+    // MARK: - Copies
+
+    /// Checks every pair of possible copies not checked yet, with what's on the device.
+    /// Each result is saved as it comes, so a scan cut short loses nothing.
+    private func findCopies() async {
+        let library = index
+        let measured = sizes
+        let candidates = await Task.detached(priority: .userInitiated) {
+            DuplicateFinder.candidates(index: library, sizes: measured)
+        }.value
+        if Task.isCancelled { return }
+        var wanted: [String: (AssetInfo, AssetInfo)] = [:]
+        for pair in candidates { wanted[DuplicateFinder.key(pair.0, pair.1)] = pair }
+        // Pairs no longer possible copies (deleted, edited, re-dated) are forgotten.
+        if copies.keys.contains(where: { wanted[$0] == nil }) {
+            copies = copies.filter { wanted[$0.key] != nil }
+            markDirty(.copies)
+        }
+        let unchecked = wanted.filter { copies[$0.key] == nil }
+        if !unchecked.isEmpty {
+            scan = ScanStatus(phase: .findingCopies, done: 0, total: unchecked.count)
+            for (key, pair) in unchecked {
+                if let a = index.assets[pair.0.id], let b = index.assets[pair.1.id],
+                   let verdict = await DuplicateFinder.check(a, b, allowNetwork: false) {
+                    if Task.isCancelled { return }
+                    copies[key] = CopyCheck(a: pair.0.id, b: pair.1.id, verdict: verdict)
+                    markDirty(.copies)
+                }
+                if Task.isCancelled { return }
+                scan.done += 1
+            }
+        }
+        duplicateGroups = duplicateSets()
+        groupsChanged()
+    }
+
+    /// Checked pairs with this verdict that still match the library as it is now.
+    private func currentCopies(_ verdict: CopyVerdict) -> [CopyCheck] {
+        copies.compactMap { key, check in
+            guard check.verdict == verdict,
+                  let a = index.info[check.a], let b = index.info[check.b],
+                  DuplicateFinder.key(a, b) == key else { return nil }
+            return check
+        }
+    }
+
+    /// Sets of copies: the pairs confirmed identical, joined. Newest first. Best is a
+    /// favorite if there is one, otherwise the newest copy: copies are identical, so
+    /// there's nothing to score.
+    private func duplicateSets() -> [PhotoGroup] {
+        var linked: [String: [String]] = [:]
+        for check in currentCopies(.identical) {
+            linked[check.a, default: []].append(check.b)
+            linked[check.b, default: []].append(check.a)
+        }
+        var seen = Set<String>()
+        var result: [PhotoGroup] = []
+        for start in linked.keys where !seen.contains(start) {
+            var members: [String] = []
+            var stack = [start]
+            seen.insert(start)
+            while let id = stack.popLast() {
+                members.append(id)
+                for next in linked[id] ?? [] where !seen.contains(next) {
+                    seen.insert(next)
+                    stack.append(next)
+                }
+            }
+            members.sort { (index.position[$0] ?? 0) < (index.position[$1] ?? 0) }
+            result.append(PhotoGroup(
+                id: members[0],
+                kind: .duplicates,
+                memberIDs: members,
+                date: index.info[members[0]]?.date ?? .distantPast,
+                suggestedKeeperID: members.last(where: isFavorite) ?? members[members.count - 1],
+                maxSharpness: 0,
+                status: PhotoGroup.status(of: members, kept: state.kept, reviewed: state.reviewed)
+            ))
+        }
+        return result.sorted { $0.date > $1.date }
+    }
+
     // MARK: - Grouping
 
     /// "70% alike" → feature-print distance 0.30. For reference: ~0.2 is a
@@ -531,19 +573,14 @@ final class AppModel {
         Float(1 - percent / 100)
     }
 
-    /// Everything grouping reads, as a snapshot that can be worked on off the main thread.
-    /// Similar groups and duplicate sets are the same grouping with different inputs.
-    private func grouper(_ kind: GroupKind) -> Grouper {
-        let duplicates = kind == .duplicates
-        return Grouper(
+    /// Everything similar-photo grouping reads, as a snapshot that can be worked on off
+    /// the main thread.
+    private func grouper() -> Grouper {
+        Grouper(
             index: index, records: records,
             kept: state.kept, reviewed: state.reviewed,
-            kind: duplicates ? .duplicates : .similar,
-            distances: duplicates ? \.pixelNeighbors : \.neighbors,
-            // For duplicates only 0 groups: a pair confirmed identical at full resolution.
-            threshold: duplicates ? 0 : Self.threshold(forPercent: state.similarityPercent),
-            window: duplicates ? Self.duplicateWindow : state.timeWindow,
-            groupsBurstShots: !duplicates,
+            threshold: Self.threshold(forPercent: state.similarityPercent),
+            window: state.timeWindow,
             revision: PhotoAnalyzer.featurePrintRevision
         )
     }
@@ -552,29 +589,27 @@ final class AppModel {
     /// straight away; the scan uses `regroupInBackground`.
     func regroup() {
         regroupCount += 1
-        groups = grouper(.similar).groups()
-        duplicateGroups = grouper(.duplicates).groups()
+        groups = grouper().groups()
+        duplicateGroups = duplicateSets()
         groupsChanged()
     }
 
     /// Rebuilds the groups without holding up the UI: a whole-library pass that the scan
     /// repeats every couple of seconds.
     private func regroupInBackground() async {
-        let similar = grouper(.similar)
-        let duplicates = grouper(.duplicates)
+        let snapshot = grouper()
         let started = regroupCount
-        let result = await Task.detached(priority: .userInitiated) {
-            (similar.groups(), duplicates.groups())
-        }.value
+        let result = await Task.detached(priority: .userInitiated) { snapshot.groups() }.value
         // A user action regrouped meanwhile with newer choices: this result is stale.
         guard !Task.isCancelled, regroupCount == started else { return }
-        groups = result.0
-        duplicateGroups = result.1
+        groups = result
+        duplicateGroups = duplicateSets()
         groupsChanged()
     }
 
     private func groupsChanged() {
         iCloudOnlyCount = records.values.reduce(0) { $0 + ($1.needsICloud ? 1 : 0) }
+        copiesInICloud = currentCopies(.needsICloud).count
         refreshSummaries()
     }
 
@@ -814,13 +849,15 @@ final class AppModel {
         guard downloadTask == nil, isAuthorized else { return }
         let bursts = index.bursts.filter { burst in burst.contains { records[$0]?.needsICloud == true } }
         let pendingIDs = Set(bursts.flatMap { $0 }.filter { records[$0]?.needsICloud == true })
-        guard !pendingIDs.isEmpty else { return }
+        let pendingCopies = currentCopies(.needsICloud)
+        guard !pendingIDs.isEmpty || !pendingCopies.isEmpty else { return }
 
-        download = DownloadStatus(done: 0, total: pendingIDs.count, inFlight: 0, failed: 0)
+        download = DownloadStatus(done: 0, total: pendingIDs.count + pendingCopies.count, inFlight: 0, failed: 0)
         downloadFailedCount = 0
         updateIdleTimer()
         downloadTask = Task { [weak self] in
             await self?.runDownload(bursts: bursts, pendingIDs: pendingIDs)
+            await self?.checkCopiesInICloud(pendingCopies)
             // Stopped: `stopICloudDownload` has already cleared up.
             guard let self, !Task.isCancelled else { return }
             self.downloadFailedCount = self.download?.failed ?? 0
@@ -872,11 +909,32 @@ final class AppModel {
                 })
                 offset += burst.count
             }
-            await store(batch, outcomes)
-            if Task.isCancelled { return }
+            store(batch, outcomes)
             await regroupInBackground()
             if Task.isCancelled { return }
         }
+    }
+
+    /// Possible copies that needed an original from iCloud: downloaded and checked now.
+    /// One that still can't be fetched stays waiting, for Download to try again.
+    private func checkCopiesInICloud(_ pending: [CopyCheck]) async {
+        for check in pending {
+            if Task.isCancelled { return }
+            guard let infoA = index.info[check.a], let infoB = index.info[check.b],
+                  let a = index.assets[check.a], let b = index.assets[check.b] else { continue }
+            download?.inFlight = 1
+            let verdict = await DuplicateFinder.check(a, b, allowNetwork: true)
+            if Task.isCancelled { return }
+            let settled = verdict != nil && verdict != .needsICloud
+            if let verdict, settled {
+                copies[DuplicateFinder.key(infoA, infoB)] = CopyCheck(a: check.a, b: check.b, verdict: verdict)
+                markDirty(.copies)
+            }
+            countDownloaded(failed: !settled)
+        }
+        download?.inFlight = 0
+        duplicateGroups = duplicateSets()
+        groupsChanged()
     }
 
     private func countDownloaded(failed: Bool) {
@@ -1042,6 +1100,8 @@ final class AppModel {
             return nil
         case .indexing:
             return "Reading your library…"
+        case .findingCopies:
+            return "Looking for duplicates… \(Format.number(scan.done)) of \(Format.number(scan.total))"
         case .measuring:
             return "Measuring file sizes… \(Format.number(scan.done)) of \(Format.number(scan.total))"
         case .analyzing:
@@ -1082,12 +1142,14 @@ final class AppModel {
         let state = self.state
         let records = self.records
         let sizes = self.sizes
+        let copies = self.copies
         let write = {
             for file in files {
                 switch file {
                 case .state: Persistence.save(state, file: .state)
                 case .records: Persistence.save(records, file: .records)
                 case .sizes: Persistence.save(sizes, file: .sizes)
+                case .copies: Persistence.save(copies, file: .copies)
                 }
             }
         }
@@ -1099,24 +1161,17 @@ final class AppModel {
     }
 }
 
-/// Builds groups from a snapshot of the library, scan records and the user's choices.
-/// A value with no ties to the model, so it can run off the main thread. Similar groups
-/// and duplicate sets are this same grouping with different inputs.
+/// Builds the similar-photo groups from a snapshot of the library, scan records and the
+/// user's choices. A value with no ties to the model, so it can run off the main thread.
 struct Grouper: @unchecked Sendable {
     let index: LibraryIndex
     let records: [String: PhotoRecord]
     let kept: Set<String>
     let reviewed: [Set<String>: GroupKind]
-    let kind: GroupKind
-    /// Which of a record's distances to its neighbors to read.
-    let distances: KeyPath<PhotoRecord, [Float]>
-    /// Distance at or under which two photos belong together.
+    /// Feature-print distance at or under which two photos look alike.
     let threshold: Float
     /// Max seconds between two shots for them to be grouped.
     let window: Double
-    /// Burst-mode shots (same `burstIdentifier`) always group. Not for duplicates:
-    /// burst frames are separate photos.
-    let groupsBurstShots: Bool
     let revision: Int
 
     func isAnalyzed(_ burst: [String]) -> Bool {
@@ -1131,7 +1186,7 @@ struct Grouper: @unchecked Sendable {
 
     /// Groups = photos that look alike AND were taken close together, merged
     /// transitively (union-find), so alternating angles (A, B, A, B) stay together.
-    /// Newest first.
+    /// Burst-mode shots (same `burstIdentifier`) always group. Newest first.
     func groups() -> [PhotoGroup] {
         var result: [PhotoGroup] = []
         for burst in index.bursts where isAnalyzed(burst) {
@@ -1156,13 +1211,13 @@ struct Grouper: @unchecked Sendable {
             let infos = burst.map { index.info[$0] }
             for i in 1..<n {
                 guard let record = records[burst[i]], let date = infos[i]?.date else { continue }
-                for (k, distance) in record[keyPath: distances].enumerated() {
+                for (k, distance) in record.neighbors.enumerated() {
                     let j = i - 1 - k
                     guard j >= 0, let other = infos[j]?.date else { break }
                     if date.timeIntervalSince(other) > window { break }
                     if distance <= threshold { union(i, j) }
                 }
-                if groupsBurstShots, let burstID = infos[i]?.burstIdentifier {
+                if let burstID = infos[i]?.burstIdentifier {
                     for j in 0..<i where infos[j]?.burstIdentifier == burstID { union(i, j) }
                 }
             }
@@ -1186,21 +1241,14 @@ struct Grouper: @unchecked Sendable {
         let tied = ids.indices.filter { scores[$0] >= top - AppModel.bestTieTolerance }
         let bestIndex = tied.last { index.assets[ids[$0]]?.isFavorite == true } ?? tied.last
         let best = bestIndex.map { ids[$0] } ?? ids[0]
-        // Reviewed only if exactly these photos were shown together.
-        let status: GroupStatus
-        if reviewed[Set(ids)] == nil {
-            status = .toReview
-        } else {
-            status = ids.allSatisfy(kept.contains) ? .kept : .done
-        }
         return PhotoGroup(
             id: ids[0],
-            kind: kind,
+            kind: .similar,
             memberIDs: ids,
             date: index.info[ids[0]]?.date ?? .distantPast,
             suggestedKeeperID: best,
             maxSharpness: maxSharp,
-            status: status
+            status: PhotoGroup.status(of: ids, kept: kept, reviewed: reviewed)
         )
     }
 
@@ -1241,16 +1289,13 @@ enum RecordRepair {
                     cursor = records[earlier]?.previousID
                 }
                 guard compared.count == record.neighbors.count,
-                      record.pixelNeighbors.count == record.neighbors.count,
                       compared.contains(where: { known[$0] == nil }) else { continue }
 
                 var survivors: [String] = []
                 var distances: [Float] = []
-                var pixelDistances: [Float] = []
                 for (k, earlier) in compared.enumerated() where known[earlier] != nil {
                     survivors.append(earlier)
                     distances.append(record.neighbors[k])
-                    pixelDistances.append(record.pixelNeighbors[k])
                 }
                 // Deleting can also split a burst, so only as far back as it now goes; and
                 // the survivors must be exactly the photos now before this one.
@@ -1261,7 +1306,6 @@ enum RecordRepair {
                 var repaired = record
                 repaired.previousID = i == 0 ? nil : burst[i - 1]
                 repaired.neighbors = Array(distances.prefix(count))
-                repaired.pixelNeighbors = Array(pixelDistances.prefix(count))
                 repairs[id] = repaired
             }
         }

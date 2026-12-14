@@ -92,7 +92,7 @@ struct HomeView: View {
 
     /// There's a scan or download to report on, or photos that are only in iCloud.
     private var showsStatus: Bool {
-        model.scanStatusText != nil || model.download != nil || (model.iCloudOnlyCount > 0 && !model.isScanning)
+        model.scanStatusText != nil || model.download != nil || (waitingOnICloud && !model.isScanning)
     }
 
     /// What the app is doing with the library. A box of its own: the scan feeds both
@@ -101,7 +101,7 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 12) {
             if let status = model.scanStatusText {
                 VStack(alignment: .leading, spacing: 6) {
-                    if model.isScanning, model.scan.phase == .analyzing || model.scan.phase == .measuring {
+                    if model.isScanning, [.analyzing, .measuring, .findingCopies].contains(model.scan.phase) {
                         ProgressView(value: model.scan.fraction).tint(Theme.brand)
                     }
                     Text(status)
@@ -145,13 +145,10 @@ struct HomeView: View {
                         .foregroundStyle(.orange)
                 }
             }
-        } else if model.iCloudOnlyCount > 0 && !model.isScanning {
+        } else if waitingOnICloud && !model.isScanning {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline) {
-                    Label(
-                        "\(Format.plural(model.iCloudOnlyCount, "photo")) \(model.iCloudOnlyCount == 1 ? "is" : "are") only in iCloud",
-                        systemImage: "icloud"
-                    )
+                    Label(iCloudText, systemImage: "icloud")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     Spacer()
@@ -165,6 +162,20 @@ struct HomeView: View {
                 }
             }
         }
+    }
+
+    /// Photos to analyze, or possible copies to check, that need a download first.
+    private var waitingOnICloud: Bool { model.iCloudOnlyCount > 0 || model.copiesInICloud > 0 }
+
+    private var iCloudText: String {
+        var parts: [String] = []
+        if model.iCloudOnlyCount > 0 {
+            parts.append("\(Format.plural(model.iCloudOnlyCount, "photo")) \(model.iCloudOnlyCount == 1 ? "is" : "are") only in iCloud")
+        }
+        if model.copiesInICloud > 0 {
+            parts.append("\(Format.plural(model.copiesInICloud, "possible duplicate")) in iCloud")
+        }
+        return parts.joined(separator: " · ")
     }
 
     /// What reviewing would free up: the number that matters, so it gets its own line.

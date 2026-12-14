@@ -7,194 +7,215 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		359934B0263673AECDB5E722 /* LibraryIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AE8E3425A3D2B3B17DF9E11 /* LibraryIndex.swift */; };
-		422E258FC57454B01E578271 /* PlaceNames.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1326673379DF74FCC8BDB0F8 /* PlaceNames.swift */; };
-		45E5498A2CA02F654ED38BEE /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17A9F7F5385FA9F90D22D715 /* AppModel.swift */; };
-		51710BDCBFADF2ABE24CC5F6 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDA2D861059CD8EF921F020A /* HomeView.swift */; };
-		58FCC1A9ABC8BCFFAA3175EC /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F99982CF256437C2A201A97 /* Models.swift */; };
-		5B1A57A736E8064250FE7E7E /* ImageLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DB5368F3AA45E3E77299E9F /* ImageLoader.swift */; };
-		5BC95EC4AAB9CE1D4F3365BE /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1AD98672824A7B0669BAAF1 /* RootView.swift */; };
-		5DD9039020C9A51D4B8C2767 /* PhotoAnalyzer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E4142A02D95506E124ADAF4 /* PhotoAnalyzer.swift */; };
-		97E1968E4B780D1D6FDFB71A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 064C119215AB2864349FB786 /* Assets.xcassets */; };
-		981C01663A5C1A86B6702006 /* SimilarReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 736A7D7D34079841E505D9EF /* SimilarReviewView.swift */; };
-		A03C45C52E2BFEC0D5280C94 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE06BB554BC877F7760652A2 /* OnboardingView.swift */; };
-		A137309F8E2361FD4ADCC263 /* Support.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51FD0AF733D1627599A29ED7 /* Support.swift */; };
-		A46BB622866008A4293FBE58 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 378EDF79B25477C760F080B5 /* Foundation.framework */; };
-		B951ABD7115F00D3FAF41622 /* CheckoutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 397DC9464CCC9047A72B7C12 /* CheckoutView.swift */; };
-		CDB2DE5C68190C4EF7CCFD26 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41D11C91C3845699E293DB77 /* Components.swift */; };
-		D046FC75EC65E6E35018AFF8 /* LargeItemsReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36C67335AAA0BBE82AE3ADB7 /* LargeItemsReviewView.swift */; };
-		D5C3D94C2D28AA74560AA2DB /* TooManySelfiesApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 157E70FECF9B9E7DB10C0CE9 /* TooManySelfiesApp.swift */; };
-		E66B7F1D9E6BE4B2B62D78F0 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 378EDF79B25477C760F080B5 /* Foundation.framework */; };
-		EBB0AD317FD7DD2B70E6C12A /* Persistence.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35217F8E9F699348503555D6 /* Persistence.swift */; };
+		0CBDA08F30DD607BAB951229 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 591B88C02055FFAC09EDE5B8 /* HomeView.swift */; };
+		1C523090CFFA0FBF7DBB6571 /* Support.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD03E926B013EE212B049D2C /* Support.swift */; };
+		31E1A0F7D3F9F307092AD9FB /* PhotoAnalyzer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F607A87FC40E9079AC64EA5F /* PhotoAnalyzer.swift */; };
+		3318FE12F8B07876E38F1EDC /* PlaceNames.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF8AC2CD88E8E1B4581E3613 /* PlaceNames.swift */; };
+		3B80D4319E190B4D060B284C /* TooManySelfiesApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1008AC3CD84FDD8E0F5E5472 /* TooManySelfiesApp.swift */; };
+		3F2A7CAB299470BEF24E8663 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2C8DD64979EA50B75557927A /* Foundation.framework */; };
+		467A2834282EEB27AB0C5E6F /* Persistence.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D50554E69B62815C9AFF140 /* Persistence.swift */; };
+		494DA6521ECF92F0709515F7 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1D2C962D67BB827E2C43206 /* Components.swift */; };
+		5D7B88E622754B2EDA0B9B18 /* CheckoutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 680AA4710EAD950175412BCB /* CheckoutView.swift */; };
+		6FE7FEBEC39304DDA90B2CB0 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5007DADBE0487B2369219AC4 /* OnboardingView.swift */; };
+		7213E8545F16F9630FEBB85F /* SimilarReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6137BF33EA2B10C48C7A8088 /* SimilarReviewView.swift */; };
+		7A4DECCC7BFA2E77C49B96FB /* LibraryIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6207A776E2F3C8BD2883A65F /* LibraryIndex.swift */; };
+		848DF132438368D13BAF2455 /* DuplicateFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80B975BF49666BB672E4BB9E /* DuplicateFinder.swift */; };
+		BEEDB3580841D788C3DBE418 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA5133AA3CC06F720509E340 /* Models.swift */; };
+		C8D2A6D73EF0AE1863C4C3F8 /* LargeItemsReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3927AC02AA3C7D287E0E1E1 /* LargeItemsReviewView.swift */; };
+		D33EFB17CE18F32B1D837FD3 /* ImageLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 925633DA1A33FB738CD92C32 /* ImageLoader.swift */; };
+		D7BE7A5A320DF63637C88B2F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 82EE59BDF99994208C232360 /* Assets.xcassets */; };
+		EE1B7786B58F7E33C3117423 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2C8DD64979EA50B75557927A /* Foundation.framework */; };
+		F79C44FE464E4FA7084FEA0B /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CBDA9BBD991BEA2C1075A7B /* RootView.swift */; };
+		FAC4D349732BBEB221D7FE34 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C45CF120D59626C48B2A5567 /* AppModel.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		ED872C1F771F771DC153DC7D /* PBXContainerItemProxy */ = {
+		F747338CE7C999091DA83640 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
-			containerPortal = 6C96B0C6BFA98C6EE09A4931 /* Project object */;
+			containerPortal = DE652F78FF3CD6269B709B20 /* Project object */;
 			proxyType = 1;
-			remoteGlobalIDString = 8251D9109CB9C95CD31B35A5;
+			remoteGlobalIDString = C897EADE5007FD39FC0071B1;
 			remoteInfo = TooManySelfies;
 		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		064C119215AB2864349FB786 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
-		0F99982CF256437C2A201A97 /* Models.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
-		1326673379DF74FCC8BDB0F8 /* PlaceNames.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PlaceNames.swift; sourceTree = "<group>"; };
-		157E70FECF9B9E7DB10C0CE9 /* TooManySelfiesApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TooManySelfiesApp.swift; sourceTree = "<group>"; };
-		17A9F7F5385FA9F90D22D715 /* AppModel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
-		21B676163DFF4048C06E03CA /* TooManySelfiesUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TooManySelfiesUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		35217F8E9F699348503555D6 /* Persistence.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Persistence.swift; sourceTree = "<group>"; };
-		36C67335AAA0BBE82AE3ADB7 /* LargeItemsReviewView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LargeItemsReviewView.swift; sourceTree = "<group>"; };
-		378EDF79B25477C760F080B5 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
-		397DC9464CCC9047A72B7C12 /* CheckoutView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CheckoutView.swift; sourceTree = "<group>"; };
-		3DB5368F3AA45E3E77299E9F /* ImageLoader.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ImageLoader.swift; sourceTree = "<group>"; };
-		41D11C91C3845699E293DB77 /* Components.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
-		51FD0AF733D1627599A29ED7 /* Support.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Support.swift; sourceTree = "<group>"; };
-		6AE8E3425A3D2B3B17DF9E11 /* LibraryIndex.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LibraryIndex.swift; sourceTree = "<group>"; };
-		736A7D7D34079841E505D9EF /* SimilarReviewView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SimilarReviewView.swift; sourceTree = "<group>"; };
-		9E4142A02D95506E124ADAF4 /* PhotoAnalyzer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PhotoAnalyzer.swift; sourceTree = "<group>"; };
-		B2B40E23E82762AE7829B85C /* TooManySelfies.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TooManySelfies.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		C1AD98672824A7B0669BAAF1 /* RootView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
-		DDA2D861059CD8EF921F020A /* HomeView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
-		FE06BB554BC877F7760652A2 /* OnboardingView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
+		0FCFE5A0C5DF779410911507 /* TooManySelfiesUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TooManySelfiesUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		1008AC3CD84FDD8E0F5E5472 /* TooManySelfiesApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TooManySelfiesApp.swift; sourceTree = "<group>"; };
+		2C8DD64979EA50B75557927A /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		3DA96D0D7E41479EA13DE9E2 /* TooManySelfies.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TooManySelfies.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		4CBDA9BBD991BEA2C1075A7B /* RootView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		5007DADBE0487B2369219AC4 /* OnboardingView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
+		591B88C02055FFAC09EDE5B8 /* HomeView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		6137BF33EA2B10C48C7A8088 /* SimilarReviewView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SimilarReviewView.swift; sourceTree = "<group>"; };
+		6207A776E2F3C8BD2883A65F /* LibraryIndex.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LibraryIndex.swift; sourceTree = "<group>"; };
+		680AA4710EAD950175412BCB /* CheckoutView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CheckoutView.swift; sourceTree = "<group>"; };
+		6D50554E69B62815C9AFF140 /* Persistence.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Persistence.swift; sourceTree = "<group>"; };
+		80B975BF49666BB672E4BB9E /* DuplicateFinder.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DuplicateFinder.swift; sourceTree = "<group>"; };
+		82EE59BDF99994208C232360 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		925633DA1A33FB738CD92C32 /* ImageLoader.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ImageLoader.swift; sourceTree = "<group>"; };
+		B1D2C962D67BB827E2C43206 /* Components.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
+		BF8AC2CD88E8E1B4581E3613 /* PlaceNames.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PlaceNames.swift; sourceTree = "<group>"; };
+		C45CF120D59626C48B2A5567 /* AppModel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		D3927AC02AA3C7D287E0E1E1 /* LargeItemsReviewView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LargeItemsReviewView.swift; sourceTree = "<group>"; };
+		DA5133AA3CC06F720509E340 /* Models.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		F607A87FC40E9079AC64EA5F /* PhotoAnalyzer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PhotoAnalyzer.swift; sourceTree = "<group>"; };
+		FD03E926B013EE212B049D2C /* Support.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Support.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		45F69036136A9667F9FC7767 /* Frameworks */ = {
+		A16EB31F57D3911F80FC377A /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				E66B7F1D9E6BE4B2B62D78F0 /* Foundation.framework in Frameworks */,
+				EE1B7786B58F7E33C3117423 /* Foundation.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		F46F05304432FDBCE58D271A /* Frameworks */ = {
+		B8BE2E05DBBDF25817CB87CA /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A46BB622866008A4293FBE58 /* Foundation.framework in Frameworks */,
+				3F2A7CAB299470BEF24E8663 /* Foundation.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		19332CAD5AB729CF8E9FAA5B /* TooManySelfiesUITests */ = {
+		0D55AA353A3C766968BD3AE3 /* iOS */ = {
 			isa = PBXGroup;
 			children = (
-				51FD0AF733D1627599A29ED7 /* Support.swift */,
+				2C8DD64979EA50B75557927A /* Foundation.framework */,
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
+		41A1B06100DCCB0AF085726D = {
+			isa = PBXGroup;
+			children = (
+				C40BAAB727533A05D65A135E /* Products */,
+				4E9C799976EC998D82982C38 /* Frameworks */,
+				7C1AA89E71D26F605F3DB073 /* TooManySelfies */,
+				43DF7BDDD81A214D71678D3E /* TooManySelfiesUITests */,
+			);
+			sourceTree = "<group>";
+		};
+		43DF7BDDD81A214D71678D3E /* TooManySelfiesUITests */ = {
+			isa = PBXGroup;
+			children = (
+				FD03E926B013EE212B049D2C /* Support.swift */,
 			);
 			name = TooManySelfiesUITests;
 			path = TooManySelfiesUITests;
 			sourceTree = "<group>";
 		};
-		887AA58623AAA7F35B9ECFD5 = {
+		4E9C799976EC998D82982C38 /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
-				FF0B1DB31894DEFCAD65AD40 /* Products */,
-				B3476DF4FD339883AB487182 /* Frameworks */,
-				FD198A01EB7D6BA897122174 /* TooManySelfies */,
-				19332CAD5AB729CF8E9FAA5B /* TooManySelfiesUITests */,
-			);
-			sourceTree = "<group>";
-		};
-		9905B9BAA6E43C744EB6990A /* App */ = {
-			isa = PBXGroup;
-			children = (
-				157E70FECF9B9E7DB10C0CE9 /* TooManySelfiesApp.swift */,
-			);
-			name = App;
-			path = App;
-			sourceTree = "<group>";
-		};
-		ACD5D8A73FBE45249A50E6A2 /* iOS */ = {
-			isa = PBXGroup;
-			children = (
-				378EDF79B25477C760F080B5 /* Foundation.framework */,
-			);
-			name = iOS;
-			sourceTree = "<group>";
-		};
-		B3476DF4FD339883AB487182 /* Frameworks */ = {
-			isa = PBXGroup;
-			children = (
-				ACD5D8A73FBE45249A50E6A2 /* iOS */,
+				0D55AA353A3C766968BD3AE3 /* iOS */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
 		};
-		B83FFEAFDD801DA514E47E09 /* Views */ = {
+		5083FD0A58BF77B34B76D1A5 /* Services */ = {
 			isa = PBXGroup;
 			children = (
-				397DC9464CCC9047A72B7C12 /* CheckoutView.swift */,
-				41D11C91C3845699E293DB77 /* Components.swift */,
-				DDA2D861059CD8EF921F020A /* HomeView.swift */,
-				36C67335AAA0BBE82AE3ADB7 /* LargeItemsReviewView.swift */,
-				FE06BB554BC877F7760652A2 /* OnboardingView.swift */,
-				C1AD98672824A7B0669BAAF1 /* RootView.swift */,
-				736A7D7D34079841E505D9EF /* SimilarReviewView.swift */,
-			);
-			name = Views;
-			path = Views;
-			sourceTree = "<group>";
-		};
-		CBF87148AC0A61642B100647 /* Services */ = {
-			isa = PBXGroup;
-			children = (
-				17A9F7F5385FA9F90D22D715 /* AppModel.swift */,
-				3DB5368F3AA45E3E77299E9F /* ImageLoader.swift */,
-				6AE8E3425A3D2B3B17DF9E11 /* LibraryIndex.swift */,
-				35217F8E9F699348503555D6 /* Persistence.swift */,
-				9E4142A02D95506E124ADAF4 /* PhotoAnalyzer.swift */,
-				1326673379DF74FCC8BDB0F8 /* PlaceNames.swift */,
+				C45CF120D59626C48B2A5567 /* AppModel.swift */,
+				80B975BF49666BB672E4BB9E /* DuplicateFinder.swift */,
+				925633DA1A33FB738CD92C32 /* ImageLoader.swift */,
+				6207A776E2F3C8BD2883A65F /* LibraryIndex.swift */,
+				6D50554E69B62815C9AFF140 /* Persistence.swift */,
+				F607A87FC40E9079AC64EA5F /* PhotoAnalyzer.swift */,
+				BF8AC2CD88E8E1B4581E3613 /* PlaceNames.swift */,
 			);
 			name = Services;
 			path = Services;
 			sourceTree = "<group>";
 		};
-		FD198A01EB7D6BA897122174 /* TooManySelfies */ = {
+		6ED0E87F604C8F30E1795E65 /* Views */ = {
 			isa = PBXGroup;
 			children = (
-				9905B9BAA6E43C744EB6990A /* App */,
-				FDD4FAF0E502019D8B7CDF64 /* Models */,
-				CBF87148AC0A61642B100647 /* Services */,
-				B83FFEAFDD801DA514E47E09 /* Views */,
-				064C119215AB2864349FB786 /* Assets.xcassets */,
+				680AA4710EAD950175412BCB /* CheckoutView.swift */,
+				B1D2C962D67BB827E2C43206 /* Components.swift */,
+				591B88C02055FFAC09EDE5B8 /* HomeView.swift */,
+				D3927AC02AA3C7D287E0E1E1 /* LargeItemsReviewView.swift */,
+				5007DADBE0487B2369219AC4 /* OnboardingView.swift */,
+				4CBDA9BBD991BEA2C1075A7B /* RootView.swift */,
+				6137BF33EA2B10C48C7A8088 /* SimilarReviewView.swift */,
+			);
+			name = Views;
+			path = Views;
+			sourceTree = "<group>";
+		};
+		7C1AA89E71D26F605F3DB073 /* TooManySelfies */ = {
+			isa = PBXGroup;
+			children = (
+				7C1C3B6BA2037DEA7C562335 /* App */,
+				DE36BA309958F4643CA7479A /* Models */,
+				5083FD0A58BF77B34B76D1A5 /* Services */,
+				6ED0E87F604C8F30E1795E65 /* Views */,
+				82EE59BDF99994208C232360 /* Assets.xcassets */,
 			);
 			name = TooManySelfies;
 			path = TooManySelfies;
 			sourceTree = "<group>";
 		};
-		FDD4FAF0E502019D8B7CDF64 /* Models */ = {
+		7C1C3B6BA2037DEA7C562335 /* App */ = {
 			isa = PBXGroup;
 			children = (
-				0F99982CF256437C2A201A97 /* Models.swift */,
+				1008AC3CD84FDD8E0F5E5472 /* TooManySelfiesApp.swift */,
+			);
+			name = App;
+			path = App;
+			sourceTree = "<group>";
+		};
+		C40BAAB727533A05D65A135E /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				3DA96D0D7E41479EA13DE9E2 /* TooManySelfies.app */,
+				0FCFE5A0C5DF779410911507 /* TooManySelfiesUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		DE36BA309958F4643CA7479A /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				DA5133AA3CC06F720509E340 /* Models.swift */,
 			);
 			name = Models;
 			path = Models;
 			sourceTree = "<group>";
 		};
-		FF0B1DB31894DEFCAD65AD40 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-				B2B40E23E82762AE7829B85C /* TooManySelfies.app */,
-				21B676163DFF4048C06E03CA /* TooManySelfiesUITests.xctest */,
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		8251D9109CB9C95CD31B35A5 /* TooManySelfies */ = {
+		132318B723DB12A8938FEFC0 /* TooManySelfiesUITests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = D03A8805D3B6A5AFAC6D671C /* Build configuration list for PBXNativeTarget "TooManySelfies" */;
+			buildConfigurationList = 1BB50DF5993FF38CF11F60D8 /* Build configuration list for PBXNativeTarget "TooManySelfiesUITests" */;
 			buildPhases = (
-				5C29C4B257A41D620AA2FC53 /* Sources */,
-				45F69036136A9667F9FC7767 /* Frameworks */,
-				571FEE3E924FE0A863E8C4C6 /* Resources */,
+				BFCB814B55C42BF3C6B39BC0 /* Sources */,
+				B8BE2E05DBBDF25817CB87CA /* Frameworks */,
+				758F7D7D54F4BCA615AA5918 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				69D109E1C2FC4308EEABDE4E /* PBXTargetDependency */,
+			);
+			name = TooManySelfiesUITests;
+			productName = TooManySelfiesUITests;
+			productReference = 0FCFE5A0C5DF779410911507 /* TooManySelfiesUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		C897EADE5007FD39FC0071B1 /* TooManySelfies */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 8B2260851D8D6251B3382DB3 /* Build configuration list for PBXNativeTarget "TooManySelfies" */;
+			buildPhases = (
+				96D5BFA885FF6D6E7AF5E563 /* Sources */,
+				A16EB31F57D3911F80FC377A /* Frameworks */,
+				B4D4F91935F460786D2CA784 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -202,37 +223,19 @@
 			);
 			name = TooManySelfies;
 			productName = TooManySelfies;
-			productReference = B2B40E23E82762AE7829B85C /* TooManySelfies.app */;
+			productReference = 3DA96D0D7E41479EA13DE9E2 /* TooManySelfies.app */;
 			productType = "com.apple.product-type.application";
-		};
-		F7F180F879E8C544821659FC /* TooManySelfiesUITests */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = 7B318D42E9A5B68720596A10 /* Build configuration list for PBXNativeTarget "TooManySelfiesUITests" */;
-			buildPhases = (
-				8D78F54155A0C9037570598E /* Sources */,
-				F46F05304432FDBCE58D271A /* Frameworks */,
-				0672021C785930FEC2E73B32 /* Resources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				3234554183300D2AEA8DA996 /* PBXTargetDependency */,
-			);
-			name = TooManySelfiesUITests;
-			productName = TooManySelfiesUITests;
-			productReference = 21B676163DFF4048C06E03CA /* TooManySelfiesUITests.xctest */;
-			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
-		6C96B0C6BFA98C6EE09A4931 /* Project object */ = {
+		DE652F78FF3CD6269B709B20 /* Project object */ = {
 			isa = PBXProject;
 			attributes = {
 				LastSwiftUpdateCheck = 1600;
 				LastUpgradeCheck = 1600;
 			};
-			buildConfigurationList = F5ABD48870EB7E22F230C337 /* Build configuration list for PBXProject "TooManySelfies" */;
+			buildConfigurationList = 56A881C880B3A4DE12CDA8E2 /* Build configuration list for PBXProject "TooManySelfies" */;
 			compatibilityVersion = "Xcode 3.2";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
@@ -240,81 +243,99 @@
 				en,
 				Base,
 			);
-			mainGroup = 887AA58623AAA7F35B9ECFD5;
+			mainGroup = 41A1B06100DCCB0AF085726D;
 			minimizedProjectReferenceProxies = 0;
 			preferredProjectObjectVersion = 100;
-			productRefGroup = FF0B1DB31894DEFCAD65AD40 /* Products */;
+			productRefGroup = C40BAAB727533A05D65A135E /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				8251D9109CB9C95CD31B35A5 /* TooManySelfies */,
-				F7F180F879E8C544821659FC /* TooManySelfiesUITests */,
+				C897EADE5007FD39FC0071B1 /* TooManySelfies */,
+				132318B723DB12A8938FEFC0 /* TooManySelfiesUITests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		0672021C785930FEC2E73B32 /* Resources */ = {
+		758F7D7D54F4BCA615AA5918 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		571FEE3E924FE0A863E8C4C6 /* Resources */ = {
+		B4D4F91935F460786D2CA784 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				97E1968E4B780D1D6FDFB71A /* Assets.xcassets in Resources */,
+				D7BE7A5A320DF63637C88B2F /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		5C29C4B257A41D620AA2FC53 /* Sources */ = {
+		96D5BFA885FF6D6E7AF5E563 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				D5C3D94C2D28AA74560AA2DB /* TooManySelfiesApp.swift in Sources */,
-				58FCC1A9ABC8BCFFAA3175EC /* Models.swift in Sources */,
-				45E5498A2CA02F654ED38BEE /* AppModel.swift in Sources */,
-				5B1A57A736E8064250FE7E7E /* ImageLoader.swift in Sources */,
-				359934B0263673AECDB5E722 /* LibraryIndex.swift in Sources */,
-				EBB0AD317FD7DD2B70E6C12A /* Persistence.swift in Sources */,
-				5DD9039020C9A51D4B8C2767 /* PhotoAnalyzer.swift in Sources */,
-				422E258FC57454B01E578271 /* PlaceNames.swift in Sources */,
-				B951ABD7115F00D3FAF41622 /* CheckoutView.swift in Sources */,
-				CDB2DE5C68190C4EF7CCFD26 /* Components.swift in Sources */,
-				51710BDCBFADF2ABE24CC5F6 /* HomeView.swift in Sources */,
-				D046FC75EC65E6E35018AFF8 /* LargeItemsReviewView.swift in Sources */,
-				A03C45C52E2BFEC0D5280C94 /* OnboardingView.swift in Sources */,
-				5BC95EC4AAB9CE1D4F3365BE /* RootView.swift in Sources */,
-				981C01663A5C1A86B6702006 /* SimilarReviewView.swift in Sources */,
+				3B80D4319E190B4D060B284C /* TooManySelfiesApp.swift in Sources */,
+				BEEDB3580841D788C3DBE418 /* Models.swift in Sources */,
+				FAC4D349732BBEB221D7FE34 /* AppModel.swift in Sources */,
+				848DF132438368D13BAF2455 /* DuplicateFinder.swift in Sources */,
+				D33EFB17CE18F32B1D837FD3 /* ImageLoader.swift in Sources */,
+				7A4DECCC7BFA2E77C49B96FB /* LibraryIndex.swift in Sources */,
+				467A2834282EEB27AB0C5E6F /* Persistence.swift in Sources */,
+				31E1A0F7D3F9F307092AD9FB /* PhotoAnalyzer.swift in Sources */,
+				3318FE12F8B07876E38F1EDC /* PlaceNames.swift in Sources */,
+				5D7B88E622754B2EDA0B9B18 /* CheckoutView.swift in Sources */,
+				494DA6521ECF92F0709515F7 /* Components.swift in Sources */,
+				0CBDA08F30DD607BAB951229 /* HomeView.swift in Sources */,
+				C8D2A6D73EF0AE1863C4C3F8 /* LargeItemsReviewView.swift in Sources */,
+				6FE7FEBEC39304DDA90B2CB0 /* OnboardingView.swift in Sources */,
+				F79C44FE464E4FA7084FEA0B /* RootView.swift in Sources */,
+				7213E8545F16F9630FEBB85F /* SimilarReviewView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		8D78F54155A0C9037570598E /* Sources */ = {
+		BFCB814B55C42BF3C6B39BC0 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A137309F8E2361FD4ADCC263 /* Support.swift in Sources */,
+				1C523090CFFA0FBF7DBB6571 /* Support.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		3234554183300D2AEA8DA996 /* PBXTargetDependency */ = {
+		69D109E1C2FC4308EEABDE4E /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			name = TooManySelfies;
-			target = 8251D9109CB9C95CD31B35A5 /* TooManySelfies */;
-			targetProxy = ED872C1F771F771DC153DC7D /* PBXContainerItemProxy */;
+			target = C897EADE5007FD39FC0071B1 /* TooManySelfies */;
+			targetProxy = F747338CE7C999091DA83640 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
-		6D175A883902BE0C4E3D3744 /* Debug */ = {
+		451DA4A063BCD5AA794AEE20 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = J4NK4HMU2T;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.toomanyselfies.app.k7q3.uitests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = TooManySelfies;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		7907FF3C85A3C007154B1125 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -375,7 +396,86 @@
 			};
 			name = Debug;
 		};
-		86BCEA2904FAF1C74410F4AD /* Release */ = {
+		7F0991983E8BB45FD5F8C6AA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = J4NK4HMU2T;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.toomanyselfies.app.k7q3.uitests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = TooManySelfies;
+			};
+			name = Debug;
+		};
+		BA7913848286CEB644D875D5 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = J4NK4HMU2T;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = TooManySelfies/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = TooManySelfies;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Full access lets TooManySelfies compare all your photos, find your largest videos, and delete the ones you choose. Nothing leaves your iPhone.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.toomanyselfies.app.k7q3;
+				PRODUCT_NAME = TooManySelfies;
+				SDKROOT = iphoneos;
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		E4957C241488082BE5CC0569 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = J4NK4HMU2T;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = TooManySelfies/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = TooManySelfies;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Full access lets TooManySelfies compare all your photos, find your largest videos, and delete the ones you choose. Nothing leaves your iPhone.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.toomanyselfies.app.k7q3;
+				PRODUCT_NAME = TooManySelfies;
+				SDKROOT = iphoneos;
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		ED68292AF71F70D242EDD1E5 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -429,133 +529,37 @@
 			};
 			name = Release;
 		};
-		8CE074BEE8EAF27E801BF99C /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CLANG_ENABLE_OBJC_WEAK = NO;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = J4NK4HMU2T;
-				ENABLE_PREVIEWS = YES;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = TooManySelfies/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = TooManySelfies;
-				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Full access lets TooManySelfies compare all your photos, find your largest videos, and delete the ones you choose. Nothing leaves your iPhone.";
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
-				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.toomanyselfies.app.k7q3;
-				PRODUCT_NAME = TooManySelfies;
-				SDKROOT = iphoneos;
-				SWIFT_STRICT_CONCURRENCY = minimal;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
-				VALIDATE_PRODUCT = YES;
-			};
-			name = Release;
-		};
-		92326440AF48DEE31E948FF8 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CLANG_ENABLE_OBJC_WEAK = NO;
-				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = J4NK4HMU2T;
-				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.toomanyselfies.app.k7q3.uitests;
-				SDKROOT = iphoneos;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
-				TEST_TARGET_NAME = TooManySelfies;
-			};
-			name = Debug;
-		};
-		C1800EE22D26DFEF9D01937F /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CLANG_ENABLE_OBJC_WEAK = NO;
-				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = J4NK4HMU2T;
-				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.toomanyselfies.app.k7q3.uitests;
-				SDKROOT = iphoneos;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
-				TEST_TARGET_NAME = TooManySelfies;
-				VALIDATE_PRODUCT = YES;
-			};
-			name = Release;
-		};
-		E5F728D2B5081FBCD41E358A /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CLANG_ENABLE_OBJC_WEAK = NO;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = J4NK4HMU2T;
-				ENABLE_PREVIEWS = YES;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = TooManySelfies/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = TooManySelfies;
-				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Full access lets TooManySelfies compare all your photos, find your largest videos, and delete the ones you choose. Nothing leaves your iPhone.";
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
-				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.toomanyselfies.app.k7q3;
-				PRODUCT_NAME = TooManySelfies;
-				SDKROOT = iphoneos;
-				SWIFT_STRICT_CONCURRENCY = minimal;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
-			};
-			name = Debug;
-		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		7B318D42E9A5B68720596A10 /* Build configuration list for PBXNativeTarget "TooManySelfiesUITests" */ = {
+		1BB50DF5993FF38CF11F60D8 /* Build configuration list for PBXNativeTarget "TooManySelfiesUITests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				C1800EE22D26DFEF9D01937F /* Release */,
-				92326440AF48DEE31E948FF8 /* Debug */,
+				451DA4A063BCD5AA794AEE20 /* Release */,
+				7F0991983E8BB45FD5F8C6AA /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		D03A8805D3B6A5AFAC6D671C /* Build configuration list for PBXNativeTarget "TooManySelfies" */ = {
+		56A881C880B3A4DE12CDA8E2 /* Build configuration list for PBXProject "TooManySelfies" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				8CE074BEE8EAF27E801BF99C /* Release */,
-				E5F728D2B5081FBCD41E358A /* Debug */,
+				7907FF3C85A3C007154B1125 /* Debug */,
+				ED68292AF71F70D242EDD1E5 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		F5ABD48870EB7E22F230C337 /* Build configuration list for PBXProject "TooManySelfies" */ = {
+		8B2260851D8D6251B3382DB3 /* Build configuration list for PBXNativeTarget "TooManySelfies" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				6D175A883902BE0C4E3D3744 /* Debug */,
-				86BCEA2904FAF1C74410F4AD /* Release */,
+				BA7913848286CEB644D875D5 /* Release */,
+				E4957C241488082BE5CC0569 /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
 	};
-	rootObject = 6C96B0C6BFA98C6EE09A4931 /* Project object */;
+	rootObject = DE652F78FF3CD6269B709B20 /* Project object */;
 }

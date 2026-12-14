@@ -14,7 +14,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "8251D9109CB9C95CD31B35A5"
+               BlueprintIdentifier = "C897EADE5007FD39FC0071B1"
                BuildableName = "TooManySelfies.app"
                BlueprintName = "TooManySelfies"
                ReferencedContainer = "container:TooManySelfies.xcodeproj">
@@ -28,7 +28,7 @@
             buildForAnalyzing = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "F7F180F879E8C544821659FC"
+               BlueprintIdentifier = "132318B723DB12A8938FEFC0"
                BuildableName = "TooManySelfiesUITests.xctest"
                BlueprintName = "TooManySelfiesUITests"
                ReferencedContainer = "container:TooManySelfies.xcodeproj">
@@ -44,7 +44,7 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "8251D9109CB9C95CD31B35A5"
+            BlueprintIdentifier = "C897EADE5007FD39FC0071B1"
             BuildableName = "TooManySelfies.app"
             BlueprintName = "TooManySelfies"
             ReferencedContainer = "container:TooManySelfies.xcodeproj">
@@ -55,7 +55,7 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "F7F180F879E8C544821659FC"
+               BlueprintIdentifier = "132318B723DB12A8938FEFC0"
                BuildableName = "TooManySelfiesUITests.xctest"
                BlueprintName = "TooManySelfiesUITests"
                ReferencedContainer = "container:TooManySelfies.xcodeproj">
@@ -77,7 +77,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "8251D9109CB9C95CD31B35A5"
+            BlueprintIdentifier = "C897EADE5007FD39FC0071B1"
             BuildableName = "TooManySelfies.app"
             BlueprintName = "TooManySelfies"
             ReferencedContainer = "container:TooManySelfies.xcodeproj">
@@ -94,7 +94,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "8251D9109CB9C95CD31B35A5"
+            BlueprintIdentifier = "C897EADE5007FD39FC0071B1"
             BuildableName = "TooManySelfies.app"
             BlueprintName = "TooManySelfies"
             ReferencedContainer = "container:TooManySelfies.xcodeproj">

@@ -9,10 +9,6 @@ struct PhotoRecord: Codable {
     /// Visual distances (0 = identical ... ~1.4) to the previous photos in the burst:
     /// `neighbors[0]` is the photo just before, `neighbors[1]` the one before that, etc.
     var neighbors: [Float]
-    /// Duplicates, for the same neighbors as `neighbors`: 0 when the two photos are identical
-    /// pixel for pixel at full resolution; otherwise how different their tiny grayscale
-    /// copies are (up to 1), or 99 when either couldn't be analyzed.
-    var pixelNeighbors: [Float]
     /// Mean Vision face-capture quality (0...1); nil when no faces were found.
     var faceQuality: Float?
     var eyesClosed: Bool
@@ -88,6 +84,13 @@ struct PhotoGroup: Identifiable, Equatable {
 
     /// Its photos, as `AppState.reviewed` records them.
     var key: Set<String> { Set(memberIDs) }
+
+    /// Reviewed only if exactly these photos were shown together; then Kept if every one
+    /// of them is kept.
+    static func status(of ids: [String], kept: Set<String>, reviewed: [Set<String>: GroupKind]) -> GroupStatus {
+        guard reviewed[Set(ids)] != nil else { return .toReview }
+        return ids.allSatisfy(kept.contains) ? .kept : .done
+    }
 }
 
 /// Everything small the app persists (decisions, cart, settings).
@@ -121,7 +124,7 @@ struct AppState: Codable {
 }
 
 struct ScanStatus: Equatable {
-    enum Phase: Equatable { case idle, indexing, measuring, analyzing, complete }
+    enum Phase: Equatable { case idle, indexing, measuring, findingCopies, analyzing, complete }
     var phase: Phase = .idle
     var done = 0
     var total = 0

@@ -381,6 +381,37 @@ private struct BestExplainer: View {
     let id: String
 
     var body: some View {
+        if group.kind == .duplicates {
+            copies
+        } else {
+            scored
+        }
+    }
+
+    /// Copies are identical, so there's nothing to score.
+    private var copies: some View {
+        let isBest = id == group.suggestedKeeperID
+        let favorite = model.isFavorite(group.suggestedKeeperID)
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(isBest ? "Why this one is Best" : "Why this one isn't Best")
+                .font(.headline)
+            Text(favorite
+                 ? (isBest ? "Every copy is identical, and this one is a favorite." : "Every copy is identical, and Best is a favorite.")
+                 : (isBest ? "Every copy is identical, and this is the newest." : "Every copy is identical, and Best is the newest."))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("Copies are identical pixel for pixel (videos: byte for byte), so they aren't scored. A favorite is Best; otherwise the newest copy is. Favorites are kept by default.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding()
+        .frame(width: 330)
+    }
+
+    @ViewBuilder
+    private var scored: some View {
         let scores = Dictionary(uniqueKeysWithValues: group.memberIDs.map {
             ($0, model.scoreBreakdown($0, maxSharpness: group.maxSharpness))
         })

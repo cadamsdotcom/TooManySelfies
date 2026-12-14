@@ -3,11 +3,10 @@
 A personal iPhone app for cleaning up the photo library:
 
 - **Similar Photos**: groups near-duplicate shots (bursts, selfies from slightly different angles, someone blinking) and suggests the best one. It uses Apple's Vision framework, entirely on the device.
-- **Duplicates**: finds copies of a photo, such as those made with Photos' **Duplicate**: same capture date (within a second), and identical pixel for pixel at full resolution. A tiny grayscale copy of each photo finds the candidates; only those are compared in full. **Remove Duplicates** keeps one copy of each (a favorite if there is one, otherwise the newest) and puts the rest on the delete list.
-  - iOS's own Utilities › Duplicates album and its Merge aren't available to apps, so the results can differ from Apple's. Copies with a different date (saved again from Messages, say) aren't found.
+- **Duplicates**: finds copies of photos and videos, such as those made with Photos' **Duplicate**: taken within a second of each other, and identical. Photos are compared pixel for pixel at full resolution, once their small previews match; videos must be identical byte for byte. **Remove Duplicates** keeps one copy of each (a favorite if there is one, otherwise the newest) and puts the rest on the delete list.
+  - iOS's own Utilities › Duplicates album and its Merge aren't available to apps, so the results can differ from Apple's. Copies with a different date (saved again from Messages, say), and re-saved, resized or re-encoded copies, aren't found.
   - Unlike Merge, removing doesn't carry album memberships, captions or other details over to the copy that's kept.
-  - Re-saved or resized copies (HEIC saved as JPEG, a smaller export) aren't identical, so they aren't found.
-  - Photos whose full-size version is only in iCloud aren't checked.
+  - A possible copy whose original is only in iCloud waits for **Download** on Home; nothing is downloaded without asking.
 - **Large Items**: steps through your biggest photos and videos, largest first.
 
 On first launch it explains itself, shows the two settings that decide what you're asked to review, and reads your library before Home appears:
@@ -39,8 +38,9 @@ Similarity analysis needs a real device. The Simulator lacks parts of Vision.
 | Part | File |
 |---|---|
 | Library index, and "bursts" (photos taken ≤60 s apart) | `Services/LibraryIndex.swift` |
-| Vision analysis: feature print, face quality, eyes, sharpness, aesthetics; a tiny grayscale copy for duplicates | `Services/PhotoAnalyzer.swift` |
-| Scanning, grouping (similar and duplicates), best-shot scoring, what's kept and reviewed, deletion | `Services/AppModel.swift` |
+| Vision analysis: feature print, face quality, eyes, sharpness, aesthetics | `Services/PhotoAnalyzer.swift` |
+| Scanning, grouping, best-shot scoring, what's kept and reviewed, deletion | `Services/AppModel.swift` |
+| Finding copies: capture time, previews, then pixels or bytes | `Services/DuplicateFinder.swift` |
 | Screens | `Views/` |
 
 - Only photos in "bursts" (each taken within 60 s of the one before) are analyzed. A photo with nothing taken within a minute of it can't have a near-duplicate.
