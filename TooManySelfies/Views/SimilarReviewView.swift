@@ -3,7 +3,7 @@ import SwiftUI
 /// Steps through similar-photo groups one at a time.
 struct SimilarReviewView: View {
     /// Opened by tapping a group in a list: review it, then go back.
-    /// nil (Start Review): step through every group to review, newest first.
+    /// nil (Review Many): step through every group to review, newest first.
     var startID: String? = nil
     @Environment(AppModel.self) private var model
     @State private var currentID: String?
@@ -567,7 +567,7 @@ struct SimilarListView: View {
                     }
                 }
                 if !review.isEmpty {
-                    ListMarker(title: "Needs Review", count: review.count)
+                    ListMarker(title: "For Review", count: review.count)
                 }
                 ForEach(reviewMonths, id: \.start) { month in
                     Section(month.start.formatted(.dateTime.month(.wide).year())) {
@@ -578,7 +578,7 @@ struct SimilarListView: View {
                     ListMarker(
                         title: "Before cutoff",
                         count: older.count,
-                        detail: cutoff.map { "Older than \($0.formatted(date: .abbreviated, time: .omitted)). Not part of Start Review." }
+                        detail: cutoff.map { "Older than \($0.formatted(date: .abbreviated, time: .omitted))." }
                     )
                 }
                 ForEach(olderMonths, id: \.start) { month in
@@ -635,10 +635,10 @@ struct SimilarListView: View {
                     )
                 }
             }
-            // Pinned above the list, so it stays put while scrolling.
-            .safeAreaInset(edge: .top) {
+            // Pinned below the list, so it stays put while scrolling.
+            .safeAreaInset(edge: .bottom) {
                 NavigationLink(value: Route.similar(start: nil)) {
-                    Text("Start Review").frame(maxWidth: .infinity)
+                    Text("Review Many").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.action)
                 .disabled(review.isEmpty)

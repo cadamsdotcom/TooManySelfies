@@ -5,7 +5,7 @@ import SwiftUI
 /// Steps through the biggest photos and videos, largest first.
 struct LargeItemsReviewView: View {
     /// Opened from a list row: review just this item, then go back.
-    /// nil (Start Review): step through every large item, largest first.
+    /// nil (Review Many): step through every large item, largest first.
     var startID: String? = nil
     @Environment(AppModel.self) private var model
     @State private var queue: [String] = []
@@ -74,7 +74,7 @@ struct LargeItemsReviewView: View {
         }
         .onAppear {
             guard !loaded else { return }
-            // Opened from a list row: just that item, then back. Start Review: the whole queue.
+            // Opened from a list row: just that item, then back. Review Many: the whole queue.
             queue = startID.map { [$0] } ?? model.largeQueue()
             loaded = true
         }
@@ -144,7 +144,7 @@ struct LargeItemsReviewView: View {
 }
 
 /// Every item, largest first, before stepping through the big ones one at a time.
-/// Those under the size cutoff follow below a marker; Start Review leaves them out.
+/// Those under the size cutoff follow below a marker; Review Many leaves them out.
 struct LargeItemsListView: View {
     @Environment(AppModel.self) private var model
     @State private var items: [String] = []
@@ -165,14 +165,14 @@ struct LargeItemsListView: View {
                 }
             }
             if !items.isEmpty {
-                ListMarker(title: "Needs Review", count: items.count)
+                ListMarker(title: "For Review", count: items.count)
                 ForEach(items, id: \.self) { row($0) }
             }
             if !smaller.isEmpty {
                 ListMarker(
                     title: "Below size cutoff",
                     count: smaller.count,
-                    detail: "Smaller than \(Format.bytes(model.state.largeMinBytes)). Not part of Start Review."
+                    detail: "Smaller than \(Format.bytes(model.state.largeMinBytes))."
                 )
                 ForEach(smaller, id: \.self) { row($0) }
             }
@@ -183,10 +183,10 @@ struct LargeItemsListView: View {
                 ContentUnavailableView("Nothing for review", systemImage: "externaldrive")
             }
         }
-        // Pinned above the list, so it stays put while scrolling.
-        .safeAreaInset(edge: .top) {
+        // Pinned below the list, so it stays put while scrolling.
+        .safeAreaInset(edge: .bottom) {
             NavigationLink(value: Route.large(start: nil)) {
-                Text("Start Review").frame(maxWidth: .infinity)
+                Text("Review Many").frame(maxWidth: .infinity)
             }
             .buttonStyle(.action)
             .disabled(items.isEmpty)

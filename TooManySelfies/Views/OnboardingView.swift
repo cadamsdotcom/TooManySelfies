@@ -246,7 +246,7 @@ struct CutoffSettings: View {
         } header: {
             Text("Similar Photos")
         } footer: {
-            Text("Defaults to 30 days ago. Groups of similar photos taken before this date are listed under “Before cutoff” and left out of Start Review.")
+            Text("Defaults to 30 days ago. Groups of similar photos taken before this date are listed under “Before cutoff” instead of “For Review”.")
         }
 
         Section {
@@ -280,7 +280,7 @@ struct CutoffSettings: View {
         } header: {
             Text("Large Items")
         } footer: {
-            Text("Smaller items are listed under “Below size cutoff” and left out of Start Review.")
+            Text("Smaller items are listed under “Below size cutoff” instead of “For Review”.")
         }
     }
 }
