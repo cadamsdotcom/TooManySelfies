@@ -58,6 +58,7 @@ struct HomeView: View {
             icon: .image("AppIconImage"),
             stat: similarStat,
             subtitle: similarSubtitle,
+            hasItems: model.summariesReady && model.reviewGroupCount > 0,
             destination: .similarList,
             // Open even with nothing in it: the list says so, and fills in as the scan finds groups.
             enabled: model.libraryLoaded
@@ -70,6 +71,7 @@ struct HomeView: View {
             icon: .image("DuplicatesIcon"),
             stat: model.duplicatesToRemove > 0 ? .value(Format.bytes(model.duplicatesToRemoveBytes)) : .none,
             subtitle: duplicatesSubtitle,
+            hasItems: model.duplicatesToRemove > 0,
             destination: .duplicatesList,
             enabled: model.libraryLoaded
         )
@@ -205,6 +207,7 @@ struct HomeView: View {
             icon: .image("LargeItemsIcon"),
             stat: largeStat,
             subtitle: largeSubtitle,
+            hasItems: model.summariesReady && model.scan.phase != .measuring && model.largeCount > 0,
             destination: .largeList,
             enabled: model.libraryLoaded
         )
@@ -247,6 +250,8 @@ struct HomeView: View {
             // Not "up to": this is what's on the list, not an estimate of what could be.
             statLabel: "Frees",
             subtitle: "\(Format.plural(model.cartCount, "item")) ready for final review",
+            // Only shown when it has items.
+            hasItems: true,
             destination: .checkout,
             enabled: model.libraryLoaded,
             action: "Review & Delete",
@@ -323,6 +328,9 @@ private struct Card<Content: View>: View {
     /// What the size means, in small capitals above it.
     var statLabel = "Free up to"
     let subtitle: String
+    /// There's something to review: the subtitle stands out, semibold and in the primary
+    /// colour. Otherwise ("Nothing for review…") it's regular and grey.
+    var hasItems = false
     /// Where a tap anywhere on the card goes.
     let destination: Route
     /// Off: the card can't be tapped (its chevron goes), but still says what it holds.
@@ -478,8 +486,8 @@ private struct Card<Content: View>: View {
                 Text(part)
             }
         }
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
+        .font(.subheadline.weight(hasItems ? .semibold : .regular))
+        .foregroundStyle(hasItems ? .primary : .secondary)
         .monospacedDigit()
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
@@ -669,10 +677,10 @@ extension Card where Content == EmptyView {
     /// A card that is a link as a whole, with nothing below its subtitle.
     init(
         title: String, icon: CardIcon, stat: CardStat = .none, statLabel: String = "Free up to",
-        subtitle: String, destination: Route, enabled: Bool
+        subtitle: String, hasItems: Bool = false, destination: Route, enabled: Bool
     ) {
         self.init(
-            title: title, icon: icon, stat: stat, statLabel: statLabel, subtitle: subtitle,
+            title: title, icon: icon, stat: stat, statLabel: statLabel, subtitle: subtitle, hasItems: hasItems,
             destination: destination, enabled: enabled
         ) { EmptyView() }
     }
