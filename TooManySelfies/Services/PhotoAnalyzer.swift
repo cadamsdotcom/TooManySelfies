@@ -36,6 +36,11 @@ enum PhotoAnalyzer {
 
     /// Feature prints from different revisions aren't comparable.
     static let featurePrintRevision = VNGenerateImageFeaturePrintRequest().revision
+    /// Bumped when the analysis itself changes (its input, how something is measured),
+    /// so results from before are redone.
+    static let analysisVersion = 2
+    /// Saved with each record: a record from another revision or version is analyzed again.
+    static let recordRevision = featurePrintRevision * 100 + analysisVersion
 
     /// Analyzes many photos, a few at a time. Result order matches input order.
     /// `onEach` is called as each photo finishes (for progress).
@@ -216,10 +221,12 @@ enum PhotoAnalyzer {
 
     // MARK: - Sharpness
 
-    /// Variance of the Laplacian on a ≤256px grayscale copy. Higher = sharper.
+    /// Variance of the Laplacian on a grayscale copy exactly 1024 px on its long edge
+    /// (scaled up if need be), so the number doesn't depend on the size of the image
+    /// Photos handed over. Higher = sharper.
     static func sharpness(of image: CGImage) -> Float {
-        let maxSide = 256.0
-        let scale = min(1, maxSide / Double(max(image.width, image.height)))
+        let maxSide = 1024.0
+        let scale = maxSide / Double(max(image.width, image.height))
         let w = max(3, Int(Double(image.width) * scale))
         let h = max(3, Int(Double(image.height) * scale))
         var pixels = [UInt8](repeating: 0, count: w * h)

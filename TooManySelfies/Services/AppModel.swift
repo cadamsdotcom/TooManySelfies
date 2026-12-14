@@ -430,7 +430,7 @@ final class AppModel {
                 needsICloud: needsICloud,
                 failed: a == nil && !needsICloud,
                 modified: index.info[id]?.modified ?? 0,
-                revision: PhotoAnalyzer.featurePrintRevision
+                revision: PhotoAnalyzer.recordRevision
             )
         }
         return result
@@ -581,7 +581,7 @@ final class AppModel {
             kept: state.kept, reviewed: state.reviewed,
             threshold: Self.threshold(forPercent: state.similarityPercent),
             window: state.timeWindow,
-            revision: PhotoAnalyzer.featurePrintRevision
+            revision: PhotoAnalyzer.recordRevision
         )
     }
 

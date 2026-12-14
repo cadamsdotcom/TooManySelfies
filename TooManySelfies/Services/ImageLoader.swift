@@ -53,8 +53,9 @@ enum AnalysisImage {
 enum ImageLoader {
     static let manager = PHCachingImageManager()
 
-    /// Long edge of the image handed to Vision.
-    static let analysisPixels: CGFloat = 448
+    /// Long edge of the image analyzed: the same for every photo, so scores compare.
+    /// Vision scales it down for its own models; sharpness is measured on it as it is.
+    static let analysisPixels: CGFloat = 1024
 
     /// Loads one image for display. Allows iCloud so previews still show.
     static func image(
@@ -79,49 +80,33 @@ enum ImageLoader {
         await request(asset, targetSize: targetSize, contentMode: contentMode, options: options, timeout: 60).image
     }
 
-    /// An image for Vision analysis.
+    /// An image for analysis: always full quality, at exactly `analysisPixels` on its long
+    /// edge (smaller only if the photo itself is), so every photo is scored from the same
+    /// kind of input. Low-quality placeholders are never used: a photo whose full-quality
+    /// copy can't be had from the device counts as only in iCloud.
     ///
-    /// Tries the device first: even with "Optimize iPhone Storage" on, Photos keeps a
-    /// smaller copy of every photo locally, and Vision only needs ~448 px. With network
-    /// access off, `.highQualityFormat` returns nothing for an iCloud-only photo, so we use
-    /// `.opportunistic` and keep the best copy we were given.
-    ///
-    /// With `allowNetwork`, photos with no usable local copy are downloaded from iCloud.
+    /// With `allowNetwork`, what's needed is downloaded from iCloud.
     static func analysisImage(
         for asset: PHAsset,
         allowNetwork: Bool,
         progress: (@Sendable (Double) -> Void)? = nil
     ) async -> AnalysisImage {
         let size = CGSize(width: analysisPixels, height: analysisPixels)
-
-        let local = PHImageRequestOptions()
-        local.isNetworkAccessAllowed = false
-        local.deliveryMode = .opportunistic
-        local.resizeMode = .fast
-        let first = await request(asset, targetSize: size, contentMode: .aspectFit, options: local, timeout: 20)
-        if let usable = usable(first.image) { return usable }
-        if Task.isCancelled { return .failed }
-
-        let looksICloud = first.inCloud || first.image == nil
-        guard allowNetwork else { return looksICloud ? .needsICloud : .failed }
-
-        let remote = PHImageRequestOptions()
-        remote.isNetworkAccessAllowed = true
-        remote.deliveryMode = .highQualityFormat
-        remote.resizeMode = .fast
+        let options = PHImageRequestOptions()
+        options.isNetworkAccessAllowed = allowNetwork
+        options.deliveryMode = .highQualityFormat
+        options.resizeMode = .exact
         if let progress {
-            remote.progressHandler = { value, _, _, _ in progress(value) }
+            options.progressHandler = { value, _, _, _ in progress(value) }
         }
-        let second = await request(asset, targetSize: size, contentMode: .aspectFit, options: remote, timeout: 120)
-        return usable(second.image) ?? .failed
-    }
-
-    /// Rejects tiny placeholders: a fingerprint made from a 100 px thumbnail isn't
-    /// comparable with real ones, and once cached it would never be redone.
-    private static func usable(_ image: UIImage?) -> AnalysisImage? {
-        guard let image, let cg = image.cgImage,
-              CGFloat(max(cg.width, cg.height)) >= analysisPixels / 2 else { return nil }
-        return .image(cg, CGImagePropertyOrientation(image.imageOrientation))
+        let result = await request(
+            asset, targetSize: size, contentMode: .aspectFit, options: options, timeout: allowNetwork ? 120 : 20
+        )
+        if let image = result.image, let cg = image.cgImage {
+            return .image(cg, CGImagePropertyOrientation(image.imageOrientation))
+        }
+        if Task.isCancelled { return .failed }
+        return !allowNetwork && (result.inCloud || result.image == nil) ? .needsICloud : .failed
     }
 
     /// One Photos image request that always finishes: on the final callback, on a

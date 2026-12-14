@@ -12,7 +12,7 @@ struct PhotoRecord: Codable {
     /// Mean Vision face-capture quality (0...1); nil when no faces were found.
     var faceQuality: Float?
     var eyesClosed: Bool
-    /// Laplacian variance of a small grayscale copy: higher = sharper.
+    /// Laplacian variance of a 1024 px grayscale copy: higher = sharper.
     var sharpness: Float
     /// Vision aesthetics score (-1...1).
     var aesthetics: Float?
@@ -23,7 +23,8 @@ struct PhotoRecord: Codable {
     var failed: Bool = false
     /// The asset's modification date when analyzed: an edit invalidates the record.
     var modified: TimeInterval
-    /// Vision feature-print revision: an iOS update can change it, invalidating distances.
+    /// `PhotoAnalyzer.recordRevision` when analyzed: an iOS update can change the feature
+    /// print, and a change to the analysis can change the scores. Either means redoing it.
     var revision: Int
 }
 
